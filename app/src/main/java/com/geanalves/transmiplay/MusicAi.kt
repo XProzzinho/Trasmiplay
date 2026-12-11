@@ -43,7 +43,8 @@ object MusicAi {
         val c = URL("https://www.youtube.com/results?hl=pt-BR&gl=BR&search_query=" + URLEncoder.encode(query, "UTF-8"))
             .openConnection() as HttpURLConnection
         c.connectTimeout = 7000; c.readTimeout = 9000
-        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36")
+        // tem que ser navegador de computador: com cara de celular o YouTube manda a versão m.youtube, noutro formato
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36")
         c.setRequestProperty("Accept-Language", "pt-BR,pt;q=0.9")
         c.setRequestProperty("Cookie", "CONSENT=YES+1; SOCS=CAI")
         val html = c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
@@ -51,13 +52,42 @@ object MusicAi {
     }
 
     fun parse(html: String): List<Found> {
-        val start = html.indexOf("ytInitialData").let { if (it < 0) return emptyList() else html.indexOf('{', it) }
-        val end = html.indexOf(";</script>", start)
-        if (start < 0 || end < 0) return emptyList()
-        val root = try { JSONObject(html.substring(start, end)) } catch (_: Exception) { return emptyList() }
+        val at = html.indexOf("ytInitialData")
+        if (at < 0) return emptyList()
+        val json: String = run {
+            val q = html.indexOf("= '", at)
+            val b = html.indexOf('{', at)
+            if (q in at..(at + 20) && (b < 0 || q < b)) {
+                // versão de celular (m.youtube): o JSON vem como texto com \x7b etc.
+                val end = html.indexOf("';", q + 3)
+                if (end < 0) return emptyList()
+                unescapeJs(html.substring(q + 3, end))
+            } else {
+                val end = html.indexOf(";</script>", b)
+                if (b < 0 || end < 0) return emptyList()
+                html.substring(b, end)
+            }
+        }
+        val root = try { JSONObject(json) } catch (_: Exception) { return emptyList() }
         val out = mutableListOf<Found>()
         walk(root, out)
         return out.distinctBy { it.id }
+    }
+
+    private fun unescapeJs(s: String): String {
+        val sb = StringBuilder(s.length)
+        var i = 0
+        while (i < s.length) {
+            val ch = s[i]
+            if (ch == '\\' && i + 1 < s.length) {
+                val n = s[i + 1]
+                if (n == 'x' && i + 3 < s.length) { sb.append(s.substring(i + 2, i + 4).toInt(16).toChar()); i += 4; continue }
+                if (n == 'u' && i + 5 < s.length) { sb.append(s.substring(i + 2, i + 6).toInt(16).toChar()); i += 6; continue }
+                sb.append(when (n) { 'n' -> '\n'; 't' -> '\t'; else -> n }); i += 2; continue
+            }
+            sb.append(ch); i++
+        }
+        return sb.toString()
     }
 
     private fun walk(node: Any?, out: MutableList<Found>) {
