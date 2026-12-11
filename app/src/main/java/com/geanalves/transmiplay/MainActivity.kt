@@ -115,6 +115,7 @@ class MainActivity : Activity() {
         Hub.start(applicationContext)
         source = getPreferences(MODE_PRIVATE).getInt("source", -1)
         setContentView(buildUi())
+        PhoneYt.attach(root) // YouTube também no celular ("Este celular")
         if (savedInstanceState == null && intent?.action == Intent.ACTION_MAIN) showSplash()
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -932,7 +933,7 @@ class MainActivity : Activity() {
         col.addView(t("Este celular", 16f, Neon.white, true))
         val out = PhoneSpeaker.outputName()
         val sub = when {
-            !PhoneSpeaker.enabled -> "Toque junto na caixa ligada no celular"
+            !PhoneSpeaker.enabled -> "Toque pra sair o som aqui também, junto com as TVs"
             PhoneSpeaker.lastNote.isNotBlank() && Hub.current?.kind == "youtube" -> PhoneSpeaker.lastNote
             out != null -> "caixa: $out"
             else -> "alto-falante do celular"

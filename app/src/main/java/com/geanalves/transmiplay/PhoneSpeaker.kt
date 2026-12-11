@@ -105,10 +105,18 @@ object PhoneSpeaker : Hub.Syncable {
 
     private fun sync() {
         val cur = Hub.current
-        if (!enabled || cur == null || Hub.caixinha) { if (player != null) release(); return }
+        if (!enabled || cur == null || Hub.caixinha) { if (player != null) release(); PhoneYt.stop(); return }
+        if (cur.kind == "youtube") {
+            // YouTube: toca escondido no celular, no mesmo relógio das TVs
+            if (player != null) release()
+            PhoneYt.sync(cur, adj)
+            lastNote = PhoneYt.error ?: ""
+            return
+        }
+        PhoneYt.stop()
         if (cur.kind != "media") {
             if (player != null) release()
-            lastNote = "YouTube toca só nas TVs"
+            lastNote = ""
             return
         }
         lastNote = ""
