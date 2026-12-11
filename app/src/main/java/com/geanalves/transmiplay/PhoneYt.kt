@@ -21,9 +21,12 @@ import kotlin.math.abs
 object PhoneYt {
     private const val TOLERANCE = 450L
     private val ui = Handler(Looper.getMainLooper())
-    private var web: WebView? = null
-    private var pageReady = false
-    private var pending: String? = null
+    private var web: BackgroundWebView? = null
+    private var webAlt: BackgroundWebView? = null   // segundo player: a música antiga toca nele enquanto abaixa
+    private var fadeOld: BackgroundWebView? = null
+    private var fadeSince = 0L
+    private var lastOldVol = -1
+    private var lastNewVol = -1
     private var loadedSession = -1
     private var loadedId = ""
 
@@ -41,9 +44,13 @@ object PhoneYt {
 
     /** o WebView precisa estar numa tela pra tocar: fica 1 pixel escondido na tela principal */
     fun attach(root: ViewGroup) {
-        val w = web ?: create(root.context.applicationContext).also { web = it }
-        (w.parent as? ViewGroup)?.removeView(w)
-        root.addView(w, 0, FrameLayout.LayoutParams(2, 2))
+        val ctx = root.context.applicationContext
+        val a = web ?: create(ctx).also { web = it }
+        val b = webAlt ?: create(ctx).also { webAlt = it }
+        for (w in listOf(a, b)) {
+            (w.parent as? ViewGroup)?.removeView(w)
+            root.addView(w, 0, FrameLayout.LayoutParams(2, 2))
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -52,6 +59,8 @@ object PhoneYt {
      * com o app em segundo plano (o serviço da transmissão mantém o app vivo).
      */
     private class BackgroundWebView(ctx: Context) : WebView(ctx) {
+        var ready = false
+        var pending: String? = null
         override fun onWindowVisibilityChanged(visibility: Int) {
             if (visibility != View.GONE) super.onWindowVisibilityChanged(View.VISIBLE)
         }
@@ -60,7 +69,8 @@ object PhoneYt {
         }
     }
 
-    private fun create(ctx: Context): WebView = BackgroundWebView(ctx).apply {
+    private fun create(ctx: Context): BackgroundWebView = BackgroundWebView(ctx).apply {
+        val me = this
         alpha = 0.01f
         isFocusable = false
         settings.javaScriptEnabled = true
@@ -69,17 +79,18 @@ object PhoneYt {
         webChromeClient = WebChromeClient()
         webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
-                pageReady = true
-                pending?.let { evaluateJavascript("load('$it')", null) }
-                pending = null
+                me.ready = true
+                me.pending?.let { evaluateJavascript("load('$it')", null) }
+                me.pending = null
             }
         }
-        addJavascriptInterface(Bridge(), "Android")
+        addJavascriptInterface(Bridge(me), "Android")
     }
 
     private fun js(s: String) { web?.evaluateJavascript(s, null) }
 
     fun stop() {
+        endFade()
         if (loadedSession == -1) return
         js("stopVideo()")
         loadedSession = -1; loadedId = ""; state = -1; startScheduled = false
@@ -90,20 +101,29 @@ object PhoneYt {
 
     /** chamado pelo PhoneSpeaker a cada 50 ms quando está tocando um vídeo do YouTube */
     fun sync(cur: Hub.Item, adj: Int) {
-        val w = web ?: return
+        if (web == null) return
         val now = SystemClock.elapsedRealtime()
         if (loadedSession != Hub.sessionId || loadedId != cur.url) {
+            // passagem: a música que estava tocando continua no outro player, abaixando
+            endFade()
+            if (Hub.fadeSession == Hub.sessionId && loadedSession != -1 && state == 1 && webAlt != null) {
+                fadeOld = web; web = webAlt; webAlt = fadeOld
+                fadeSince = now; lastOldVol = -1; lastNewVol = -1
+                web?.evaluateJavascript("volume(0, false)", null)
+            } else web?.evaluateJavascript("stopVideo()", null)
             loadedSession = Hub.sessionId; loadedId = cur.url
             state = -1; pos = 0; playingSince = 0; diffs.clear(); correctAfter = 0; holdUntil = 0; error = null
             startScheduled = false; ui.removeCallbacks(startRun)
+            val w = web!!
             if (w.url == null) {
                 val html = w.context.assets.open("yt.html").bufferedReader().readText()
                 w.loadDataWithBaseURL("https://com.geanalves.transmiplay", html, "text/html", "utf-8", null)
             }
             val id = cur.url.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
-            if (pageReady) js("load('$id')") else pending = id
+            if (w.ready) js("load('$id')") else w.pending = id
             return
         }
+        fadeTick(adj)
         val clock = Hub.now() - adj
         val est = if (state == 1) pos + (now - posAt) else pos
 
@@ -157,17 +177,36 @@ object PhoneYt {
         }
     }
 
-    private class Bridge {
+    /** a antiga abaixa e a nova sobe, no mesmo relógio das TVs */
+    private fun fadeTick(adj: Int) {
+        val old = fadeOld ?: return
+        val clock = Hub.now() - adj
+        val t = if (Hub.playing && clock >= Hub.baseAt) ((clock - Hub.baseAt).toFloat() / Hub.FADE_MS).coerceIn(0f, 1f) else 0f
+        val o = ((1f - t) * 100).toInt(); val n = (t * 100).toInt()
+        if (o != lastOldVol) { lastOldVol = o; old.evaluateJavascript("volume($o, false)", null) }
+        if (n != lastNewVol) { lastNewVol = n; js("volume($n, false)") }
+        if (t >= 1f || SystemClock.elapsedRealtime() - fadeSince > Hub.FADE_MS + 20_000) endFade()
+    }
+
+    private fun endFade() {
+        val old = fadeOld ?: return
+        fadeOld = null
+        old.evaluateJavascript("stopVideo()", null)
+        js("volume(100, false)")
+    }
+
+    private class Bridge(private val owner: WebView) {
         @JavascriptInterface
         fun onState(st: Int, posMs: Double, durMs: Double) {
             val t = SystemClock.elapsedRealtime()
-            ui.post { state = st; pos = posMs.toLong(); posAt = t }
+            ui.post { if (owner === web) { state = st; pos = posMs.toLong(); posAt = t } }
         }
         @JavascriptInterface fun onPrimed() {}
         @JavascriptInterface fun onRates(json: String) {}
         @JavascriptInterface
         fun onError(code: String) {
             ui.post {
+                if (owner !== web) return@post
                 error = when (code) {
                     "101", "150", "152", "153" -> "Esse vídeo não deixa tocar fora do YouTube"
                     else -> "O YouTube não deixou tocar aqui (erro $code)"

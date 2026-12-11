@@ -34,6 +34,8 @@ object PhoneSpeaker : Hub.Syncable {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var app: Context
     private var player: ExoPlayer? = null
+    private var fadeExo: ExoPlayer? = null   // música antiga abaixando na passagem
+    private var fadeSince = 0L
     private var loadedSession = -1
     private var lastSpeed = 1f
     private var seekCooldown = 0L
@@ -100,7 +102,22 @@ object PhoneSpeaker : Hub.Syncable {
     }
 
     private fun release() {
+        endFade()
         player?.release(); player = null; loadedSession = -1; lastSpeed = 1f
+    }
+
+    private fun endFade() {
+        fadeExo?.release(); fadeExo = null
+        player?.volume = 1f
+    }
+
+    private fun fadeTick() {
+        val old = fadeExo ?: return
+        val clock = Hub.now() - adj
+        val t = if (Hub.playing && clock >= Hub.baseAt) ((clock - Hub.baseAt).toFloat() / Hub.FADE_MS).coerceIn(0f, 1f) else 0f
+        old.volume = 1f - t
+        player?.volume = t
+        if (t >= 1f || SystemClock.elapsedRealtime() - fadeSince > Hub.FADE_MS + 20_000) endFade()
     }
 
     private fun sync() {
@@ -120,6 +137,13 @@ object PhoneSpeaker : Hub.Syncable {
             return
         }
         lastNote = ""
+        if (loadedSession != Hub.sessionId && player != null) {
+            // passagem: a música antiga continua tocando neste player e vai abaixando
+            endFade()
+            if (Hub.fadeSession == Hub.sessionId && player?.isPlaying == true) {
+                fadeExo = player; player = null; fadeSince = SystemClock.elapsedRealtime(); lastSpeed = 1f
+            }
+        }
         val p = player ?: ExoPlayer.Builder(app).build().also {
             it.setAudioAttributes(
                 androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
@@ -131,7 +155,9 @@ object PhoneSpeaker : Hub.Syncable {
             loadedSession = Hub.sessionId
             startPosted = false; diffInit = false; correcting = false
             load(p, cur)
+            if (fadeExo != null) p.volume = 0f
         }
+        fadeTick()
         val playing = Hub.playing
         val now = SystemClock.elapsedRealtime()
         val clock = Hub.now() - adj

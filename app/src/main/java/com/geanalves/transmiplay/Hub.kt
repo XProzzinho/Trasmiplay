@@ -63,6 +63,8 @@ object Hub {
         @Volatile var basePos = 0L
         @Volatile var baseAt = 0L
         @Volatile var endedHandled = false
+        @Volatile var fadeStarted = false   // já começou a misturar com a próxima
+        @Volatile var fadeSession = -1      // sessão que começou misturando com a anterior
         val queue = CopyOnWriteArrayList<Item>()
         fun position(): Long {
             val p = if (playing) basePos + (SystemClock.elapsedRealtime() - baseAt).coerceAtLeast(0) else basePos
@@ -143,6 +145,17 @@ object Hub {
     /** atraso do modo caixinha (ms): 300, ou o atraso da caixa Bluetooth do celular */
     @Volatile var audioDelay = Proto.AUDIO_DELAY_MS
     private var endedHandled: Boolean get() = active.endedHandled; set(v) { active.endedHandled = v }
+    private var fadeStarted: Boolean get() = active.fadeStarted; set(v) { active.fadeStarted = v }
+    /** sessão que começou misturando com a música anterior (o "Este celular" usa) */
+    val fadeSession: Int get() = active.fadeSession
+
+    /** quanto tempo uma música fica por cima da outra na passagem */
+    const val FADE_MS = 5000L
+    /** passagem sem pausa: a próxima começa por cima, uma abaixa e a outra sobe */
+    var crossfade: Boolean
+        get() = app.getSharedPreferences("transmiplay", Context.MODE_PRIVATE).getBoolean("crossfade", true)
+        set(v) { app.getSharedPreferences("transmiplay", Context.MODE_PRIVATE).edit().putBoolean("crossfade", v).apply(); notifyUi() }
+    private var loadingFade = false
     @Volatile var caixinha = false; private set
     /** espelhando a tela */
     @Volatile var mirroring = false; private set
@@ -255,6 +268,19 @@ object Hub {
         if (tickCount % 4 == 2) try { checkSync() } catch (_: Exception) {}
         for (s in allSessions()) inSession(s) {
             val cur = current
+            // passagem: quando falta pouco, já carrega a próxima por cima
+            if (cur != null && playing && !fadeStarted && !endedHandled && crossfade && cur.durMs > 30_000 && now() > baseAt) {
+                val next = if (currentIndex >= 0 && currentIndex + 1 < tracks.size) tracks[currentIndex + 1] else queue.firstOrNull()
+                if (next != null) {
+                    val startup = if (next.kind == "youtube") 3500L + 1500L else 1200L + Proto.START_LEAD_MS
+                    val rem = cur.durMs - position()
+                    if (rem in 1..(FADE_MS + startup) && position() > 20_000) {
+                        fadeStarted = true
+                        val sid = sessionId; val ses = active
+                        runOnWorker { inSession(ses) { if (sessionId == sid && playing) { loadingFade = true; try { endedNow() } finally { loadingFade = false } } } }
+                    }
+                }
+            }
             if (cur != null && playing && cur.durMs > 0 && position() >= cur.durMs && now() > baseAt) {
                 if (basePos + (now() - baseAt) > cur.durMs + 400) onEnded(sessionId)
             }
@@ -664,10 +690,11 @@ object Hub {
         basePos = startPos
         baseAt = now()
         endedHandled = false
+        fadeStarted = false
+        active.fadeSession = if (loadingFade) sid else -1
         if (!item.proxy || recents().none { it.url == item.url }) remember(item)
-        sendAll(loadMsg(item))
+        sendAll(loadMsg(item).apply { if (loadingFade) put("fade", FADE_MS) })
         sendAll(stateMsg())
-        try { DjIa.announceOnTvs(ses.group, item, ses.queue.firstOrNull()) } catch (_: Exception) {}
         notifyUi()
         // dá um tempinho pras TVs carregarem e começa todo mundo junto
         // YouTube: dá mais tempo pras TVs carregarem o vídeo antes (evita travar no começo)

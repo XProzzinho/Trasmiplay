@@ -102,18 +102,7 @@
 <div class="ai-dim" id="aiDim"></div>
 <div class="ai-sheet" id="aiSheet">
   <div class="ai-head">
-    <svg class="ai-bot" viewBox="40 40 320 340" aria-hidden="true">
-      <path d="M128 300 Q200 262 272 300 L282 350 Q200 372 118 350 Z" fill="#06B6D4"/>
-      <line x1="200" y1="64" x2="200" y2="96" stroke="#1D4ED8" stroke-width="6" stroke-linecap="round"/>
-      <circle cx="200" cy="58" r="12" fill="#22D3EE"/>
-      <path d="M84 186 Q84 70 200 70 Q316 70 316 186" fill="none" stroke="#0F172A" stroke-width="14" stroke-linecap="round"/>
-      <rect x="86" y="92" width="228" height="196" rx="72" fill="#2563EB"/>
-      <rect x="58" y="148" width="44" height="84" rx="20" fill="#0F172A"/><rect x="298" y="148" width="44" height="84" rx="20" fill="#0F172A"/>
-      <rect x="112" y="130" width="176" height="128" rx="52" fill="#0F1B3D"/>
-      <ellipse cx="160" cy="180" rx="14" ry="18" fill="#67E8F9"/><ellipse cx="240" cy="180" rx="14" ry="18" fill="#67E8F9"/>
-      <path id="aiMouth" d="M180 222 Q200 236 220 222" fill="none" stroke="#67E8F9" stroke-width="5" stroke-linecap="round"/>
-    </svg>
-    <div class="ai-say" id="aiSay">E aí! Eu sou o DJ da Festa. Fala ou escreve qual música você quer.</div>
+    <div class="ai-say" id="aiSay">Fala ou escreve qual música você quer que o DJ da Festa procura.</div>
   </div>
   <div class="ai-row"><input id="aiQ" placeholder="Ex.: toca Evidências do Chitãozinho" maxlength="120" enterkeyhint="search">
   <button class="ai-mic" id="aiMic" type="button" aria-label="Falar o pedido">🎤</button></div>
@@ -180,28 +169,7 @@
 
 
 
-  var aiMouth = $('aiMouth'), aiTalk = false, aiOpenV = 0, aiRaf = 0;
-  function aiFrame() {
-    var tgt = aiTalk ? (Math.random() < .18 ? 0 : .25 + Math.random() * .75) : 0;
-    aiOpenV += (tgt - aiOpenV) * .5;
-    if (aiOpenV < .06) { aiMouth.setAttribute('d', 'M180 222 Q200 236 220 222'); aiMouth.setAttribute('fill', 'none'); }
-    else { var o = aiOpenV, w = 22 - o * 6, t = 220 - o * 6, b = 222 + o * 26;
-      aiMouth.setAttribute('d', 'M' + (200 - w) + ' ' + t + ' Q200 ' + (t - 4) + ' ' + (200 + w) + ' ' + t + ' Q' + (202 + w) + ' ' + (b - 6) + ' 200 ' + b + ' Q' + (198 - w) + ' ' + (b - 6) + ' ' + (200 - w) + ' ' + t + ' Z');
-      aiMouth.setAttribute('fill', '#0E7490'); }
-    if (aiTalk || aiOpenV > .02) aiRaf = setTimeout(aiFrame, 85); else aiRaf = 0;
-  }
-  function aiSpeak(text) {
-    $('aiSay').textContent = text;
-    aiTalk = true; if (!aiRaf) aiFrame();
-    var stop = setTimeout(function () { aiTalk = false; }, Math.max(1500, text.length * 75));
-    try {
-      speechSynthesis.cancel();
-      var u = new SpeechSynthesisUtterance(text); u.lang = 'pt-BR'; u.pitch = 1.2; u.rate = 1.05;
-      var v = speechSynthesis.getVoices().filter(function (x) { return /^pt/i.test(x.lang); })[0]; if (v) u.voice = v;
-      u.onend = function () { clearTimeout(stop); aiTalk = false; };
-      speechSynthesis.speak(u);
-    } catch (e) {}
-  }
+  function aiSpeak(text) { $('aiSay').textContent = text; }
   var Rec = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null;
   $('aiMic').onclick = function () {
     if (!Rec) { $('aiTip').textContent = 'Aqui não dá pra ouvir direto: aperta o microfone do teclado e fala.'; $('aiQ').focus(); return; }
