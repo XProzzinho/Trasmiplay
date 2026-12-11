@@ -151,7 +151,8 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (tab != 0) selectTab(0) else @Suppress("DEPRECATION") super.onBackPressed()
+        // na tela inicial, "voltar" só minimiza: a música continua tocando no celular e nas TVs
+        if (tab != 0) selectTab(0) else moveTaskToBack(true)
     }
 
     private val ticker = object : Runnable {

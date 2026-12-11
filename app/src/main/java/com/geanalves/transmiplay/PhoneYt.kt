@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -46,7 +47,20 @@ object PhoneYt {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun create(ctx: Context): WebView = WebView(ctx).apply {
+    /**
+     * WebView que não "percebe" que o app foi minimizado: assim o YouTube continua tocando
+     * com o app em segundo plano (o serviço da transmissão mantém o app vivo).
+     */
+    private class BackgroundWebView(ctx: Context) : WebView(ctx) {
+        override fun onWindowVisibilityChanged(visibility: Int) {
+            if (visibility != View.GONE) super.onWindowVisibilityChanged(View.VISIBLE)
+        }
+        override fun onVisibilityChanged(changedView: View, visibility: Int) {
+            super.onVisibilityChanged(changedView, View.VISIBLE)
+        }
+    }
+
+    private fun create(ctx: Context): WebView = BackgroundWebView(ctx).apply {
         alpha = 0.01f
         isFocusable = false
         settings.javaScriptEnabled = true
