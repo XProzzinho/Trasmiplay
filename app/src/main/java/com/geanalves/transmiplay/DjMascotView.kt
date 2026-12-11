@@ -13,7 +13,7 @@ import android.view.View
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** O bonequinho do DJ IA: robozinho azul com fone de DJ. Mexe a boca quando [talking] está ligado. */
+/** O bonequinho do DJ da Festa: robozinho azul com fone de DJ. Mexe a boca quando [talking] está ligado. */
 class DjMascotView(ctx: Context) : View(ctx) {
     var talking = false
         set(v) { field = v; invalidate() }
@@ -50,9 +50,9 @@ class DjMascotView(ctx: Context) : View(ctx) {
         path.reset(); path.moveTo(128f, 300f); path.quadTo(200f, 262f, 272f, 300f); path.lineTo(282f, 350f)
         path.quadTo(200f, 372f, 118f, 350f); path.close(); c.drawPath(path, p)
         p.shader = null; p.color = Color.argb(230, 255, 255, 255)
-        r.set(166f, 306f, 234f, 328f); c.drawRoundRect(r, 11f, 11f, p)
-        p.color = 0xFF1D4ED8.toInt(); p.textSize = 14f; p.textAlign = Paint.Align.CENTER; p.isFakeBoldText = true
-        c.drawText("DJ IA", 200f, 322f, p)
+        r.set(150f, 306f, 250f, 328f); c.drawRoundRect(r, 11f, 11f, p)
+        p.color = 0xFF1D4ED8.toInt(); p.textSize = 12f; p.textAlign = Paint.Align.CENTER; p.isFakeBoldText = true
+        c.drawText("DJ DA FESTA", 200f, 322f, p)
         // antena
         p.style = Paint.Style.STROKE; p.strokeWidth = 6f; p.strokeCap = Paint.Cap.ROUND
         c.drawLine(200f, 64f, 200f, 96f, p)

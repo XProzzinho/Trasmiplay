@@ -15,7 +15,7 @@ import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
- * DJ IA: a voz que responde no celular e anuncia nas TVs a música de agora e a próxima.
+ * DJ da Festa: a voz que responde no celular e anuncia nas TVs a música de agora e a próxima.
  * Com chave da ElevenLabs usa a voz escolhida; sem chave usa a voz do próprio aparelho.
  */
 object DjIa {

@@ -1585,19 +1585,19 @@ class MainActivity : Activity() {
         }
     }
 
-    // ================================================================== DJ IA
+    // ================================================================== DJ da Festa
 
     private var aiInput: android.widget.EditText? = null
 
-    /** bolinha "DJ IA" no cantinho: pede música por voz ou texto, ela procura e toca */
+    /** bolinha "DJ" no cantinho: pede música por voz ou texto, ela procura e toca */
     private fun addAiButton() {
         val fab = TextView(this).apply {
-            text = "DJ\nIA"; textSize = 14f; setLineSpacing(0f, 0.85f); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            text = "DJ"; textSize = 19f; setLineSpacing(0f, 0.85f); setTextColor(Color.WHITE); gravity = Gravity.CENTER
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Neon.purple, Neon.blue)).apply { shape = android.graphics.drawable.GradientDrawable.OVAL }
             elevation = d(8).toFloat()
-            contentDescription = "Pedir música pro DJ IA"
+            contentDescription = "Pedir música pro DJ da Festa"
             setOnClickListener { showAi() }
         }
         root.addView(fab, FrameLayout.LayoutParams(d(60), d(60), Gravity.BOTTOM or Gravity.END).apply {
@@ -1641,7 +1641,7 @@ class MainActivity : Activity() {
         })
 
         val dlg = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-            .setTitle("DJ IA")
+            .setTitle("DJ da Festa")
             .setView(android.widget.ScrollView(this).apply { addView(box) })
             .setPositiveButton("Procurar", null)
             .setNegativeButton("Fechar", null)
@@ -1722,7 +1722,7 @@ class MainActivity : Activity() {
         return row.apply { layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = d(8) } }
     }
 
-    /** escolher a voz do DJ IA (ElevenLabs) e se ele anuncia nas TVs */
+    /** escolher a voz do DJ da Festa (ElevenLabs) e se ele anuncia nas TVs */
     private fun showDjVoice() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(20), d(4), d(20), 0) }
         box.addView(t("Chave da ElevenLabs (deixa vazio pra usar a voz do celular e das TVs)", 13f, Neon.soft))
@@ -1747,7 +1747,7 @@ class MainActivity : Activity() {
         val sv = android.widget.ScrollView(this).apply { addView(box) }
         fun chosen() = DjIa.VOICES.getOrNull(group.checkedRadioButtonId - 1000)?.first ?: DjIa.voice
         val dlg = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-            .setTitle("Voz do DJ IA")
+            .setTitle("Voz do DJ da Festa")
             .setView(sv)
             .setNeutralButton("Ouvir", null)
             .setPositiveButton("Salvar") { _, _ ->
@@ -1759,7 +1759,7 @@ class MainActivity : Activity() {
         dlg.setOnShowListener {
             dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                 val k = keyIn.text.toString().trim()
-                DjIa.say("Fala, galera! Eu sou o DJ IA. Bora animar essa festa!", k, chosen())
+                DjIa.say("Fala, galera! Eu sou o DJ da Festa. Bora animar essa festa!", k, chosen())
                 if (k.isNotEmpty()) keyIn.postDelayed({ DjIa.lastError?.let { e -> toast(e) } }, 6000)
             }
         }
