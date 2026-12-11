@@ -206,7 +206,8 @@ object Party {
         var newIn = 0L
         s.queue.forEachIndexed { i, it ->
             if (it === last) { newIdx = i; newIn = t }
-            if (i < 8) items.put(JSONObject().put("title", it.title).put("by", it.by ?: "").put("in", t))
+            if (i < 8) items.put(JSONObject().put("title", it.title).put("by", it.by ?: "").put("in", t)
+                .put("thumb", it.thumb ?: if (it.kind == "youtube") "https://i.ytimg.com/vi/${it.url}/mqdefault.jpg" else ""))
             t += it.durMs.takeIf { d -> d > 0 } ?: GUESS_MS
         }
         val playingNew = last != null && cur === last
