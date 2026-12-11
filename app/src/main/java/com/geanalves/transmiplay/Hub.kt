@@ -667,6 +667,7 @@ object Hub {
         if (!item.proxy || recents().none { it.url == item.url }) remember(item)
         sendAll(loadMsg(item))
         sendAll(stateMsg())
+        try { DjIa.announceOnTvs(ses.group, item, ses.queue.firstOrNull()) } catch (_: Exception) {}
         notifyUi()
         // dá um tempinho pras TVs carregarem e começa todo mundo junto
         // YouTube: dá mais tempo pras TVs carregarem o vídeo antes (evita travar no começo)

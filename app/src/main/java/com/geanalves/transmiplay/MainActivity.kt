@@ -1606,8 +1606,19 @@ class MainActivity : Activity() {
     }
 
     private fun showAi(start: String = "") {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(20), d(8), d(20), 0) }
-        box.addView(t("Fala o nome da música e do cantor. O DJ IA procura no YouTube e põe pra tocar nas TVs.", 14f, Neon.soft))
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(20), d(4), d(20), 0) }
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val mascot = DjMascotView(this)
+        head.addView(mascot, LinearLayout.LayoutParams(d(96), d(96)))
+        val bubble = t("E aí! Qual música você quer ouvir?", 16f, Neon.white, true).apply {
+            background = Neon.cardBg(this@MainActivity, Neon.cardHi, 16, Neon.stroke, 1)
+            setPadding(d(12), d(10), d(12), d(10))
+        }
+        head.addView(bubble, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = d(8) })
+        box.addView(head)
+        DjIa.onTalk = { mascot.talking = it }
+        fun reply(text: String) { bubble.text = text; DjIa.say(text) }
+
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, d(12), 0, 0) }
         val input = android.widget.EditText(this).apply {
             hint = "Ex.: toca Evidências do Chitãozinho"; setText(start); textSize = 16f; setSingleLine()
@@ -1618,43 +1629,92 @@ class MainActivity : Activity() {
         row.addView(TextView(this).apply {
             text = "🎤"; textSize = 22f; gravity = Gravity.CENTER
             background = Neon.circle(Neon.cardHi, Neon.stroke, d(1))
+            contentDescription = "Falar o pedido"
             setOnClickListener { listenAi() }
         }, LinearLayout.LayoutParams(d(48), d(48)).apply { leftMargin = d(8) })
         box.addView(row)
-        val status = t("", 14f, Neon.soft).apply { setPadding(0, d(10), 0, 0) }
-        box.addView(status)
+        box.addView(t("⚙  Voz do DJ: ${DjIa.voiceName}" + if (DjIa.key.isBlank()) " (voz do celular)" else " (ElevenLabs)", 14f, Neon.lilac, true).apply {
+            setPadding(0, d(12), 0, d(4))
+            setOnClickListener { showDjVoice() }
+        })
 
         val dlg = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-            .setTitle("DJ IA · Pedir música")
+            .setTitle("DJ IA")
             .setView(box)
             .setPositiveButton("Procurar e tocar", null)
             .setNegativeButton("Fechar", null)
             .create()
         fun go() {
             val q = input.text.toString().trim()
-            if (q.isEmpty()) { status.text = "Fala qual música você quer"; return }
-            status.setTextColor(Neon.soft); status.text = "Procurando “$q”…"
+            if (q.isEmpty()) { reply("Fala qual música você quer!"); return }
+            bubble.text = "Procurando “$q”…"
             dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = false
             Thread {
                 val f = try { MusicAi.find(q) } catch (_: Exception) { null }
                 runOnUiThread {
                     dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = true
-                    if (f == null) {
-                        status.setTextColor(Neon.red); status.text = "Não achei. Tenta com o nome do cantor junto (ou confere a internet)."
-                    } else {
-                        val item = MusicAi.toItem(f)
-                        if (Party.on) Hub.enqueueIn(Party.group, item) else Hub.enqueue(item)
-                        toast("🎵 ${f.title}")
-                        dlg.dismiss()
-                    }
+                    if (f == null) { reply("Não achei essa. Tenta falar o nome do cantor junto!"); return@runOnUiThread }
+                    val item = MusicAi.toItem(f)
+                    val g = if (Party.on) Party.group else null
+                    val ses = g?.let { Hub.sessionFor(it) }
+                    val busy = if (ses != null) ses.current != null else Hub.current != null
+                    val pos = (ses?.queue?.size ?: Hub.queue.size) + 1
+                    if (g != null) Hub.enqueueIn(g, item) else Hub.enqueue(item)
+                    val name = DjIa.speakable(f.title)
+                    reply(if (busy) "Achei! $name. Coloquei na fila, é a número $pos." else "Achei! $name. Vai tocar agora!")
+                    input.setText("")
                 }
             }.start()
         }
         input.setOnEditorActionListener { _, _, _ -> go(); true }
         dlg.setOnShowListener { dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { go() } }
-        dlg.setOnDismissListener { aiInput = null }
+        dlg.setOnDismissListener { aiInput = null; DjIa.onTalk = null; DjIa.stop() }
         dlg.show()
         if (start.isNotEmpty()) go()
+    }
+
+    /** escolher a voz do DJ IA (ElevenLabs) e se ele anuncia nas TVs */
+    private fun showDjVoice() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(20), d(4), d(20), 0) }
+        box.addView(t("Chave da ElevenLabs (deixa vazio pra usar a voz do celular e das TVs)", 13f, Neon.soft))
+        val keyIn = android.widget.EditText(this).apply {
+            setText(DjIa.key); hint = "sk_..."; textSize = 15f; setSingleLine()
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        }
+        box.addView(keyIn)
+        box.addView(t("Voz", 13f, Neon.soft).apply { setPadding(0, d(12), 0, d(4)) })
+        val group = android.widget.RadioGroup(this)
+        DjIa.VOICES.forEachIndexed { i, v ->
+            group.addView(android.widget.RadioButton(this).apply {
+                id = 1000 + i; text = "${v.second}  ·  ${v.third}"; textSize = 15f; setTextColor(Neon.white)
+                isChecked = v.first == DjIa.voice
+            })
+        }
+        box.addView(group)
+        val ann = android.widget.CheckBox(this).apply {
+            text = "Anunciar nas TVs a música de agora e a próxima"; textSize = 15f; setTextColor(Neon.white); isChecked = DjIa.announce
+        }
+        box.addView(ann)
+        val sv = android.widget.ScrollView(this).apply { addView(box) }
+        fun chosen() = DjIa.VOICES.getOrNull(group.checkedRadioButtonId - 1000)?.first ?: DjIa.voice
+        val dlg = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+            .setTitle("Voz do DJ IA")
+            .setView(sv)
+            .setNeutralButton("Ouvir", null)
+            .setPositiveButton("Salvar") { _, _ ->
+                DjIa.key = keyIn.text.toString(); DjIa.voice = chosen(); DjIa.announce = ann.isChecked
+                toast("Voz do DJ: ${DjIa.voiceName}")
+            }
+            .setNegativeButton("Cancelar", null)
+            .create()
+        dlg.setOnShowListener {
+            dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                val k = keyIn.text.toString().trim()
+                DjIa.say("Fala, galera! Eu sou o DJ IA. Bora animar essa festa!", k, chosen())
+                if (k.isNotEmpty()) keyIn.postDelayed({ DjIa.lastError?.let { e -> toast(e) } }, 6000)
+            }
+        }
+        dlg.show()
     }
 
     /** abre o reconhecimento de voz do Google (sem precisar de permissão) */

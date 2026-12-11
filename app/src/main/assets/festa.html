@@ -51,6 +51,13 @@
   .ai-tips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
   .ai-tips span{font-size:13px;background:#EFF6FF;color:#1D4ED8;padding:6px 10px;border-radius:14px;cursor:pointer}
   .ai-busy{opacity:.6;pointer-events:none}
+  .ai-bot{width:76px;height:76px;flex:none}
+  .ai-say{background:#EFF6FF;border-radius:16px;padding:10px 12px;font-weight:700;font-size:15px;flex:1}
+  .ai-row{display:flex;gap:8px;align-items:center}
+  .ai-row input{flex:1}
+  .ai-mic{width:50px;height:50px;flex:none;margin:0;padding:0;border-radius:50%;font-size:22px;background:#EFF6FF;color:#1D4ED8;border:1px solid var(--line)}
+  .ai-mic.on{background:#DC2626;color:#fff;animation:pulse 1s infinite}
+  @keyframes pulse{50%{transform:scale(1.08)}}
 </style>
 </head>
 <body>
@@ -86,13 +93,26 @@
 <button class="ai-fab" id="aiFab" aria-label="Pedir música pro DJ IA">DJ<br>IA</button>
 <div class="ai-dim" id="aiDim"></div>
 <div class="ai-sheet" id="aiSheet">
-  <div class="ai-head"><div class="ai-badge">DJ</div>
-    <div><div class="title">Pede pro DJ IA</div><div class="label">Fala o nome da música e do cantor que ela acha e põe na fila</div></div></div>
-  <input id="aiQ" placeholder="Ex.: toca Evidências do Chitãozinho" maxlength="120" enterkeyhint="search">
+  <div class="ai-head">
+    <svg class="ai-bot" viewBox="40 40 320 340" aria-hidden="true">
+      <path d="M128 300 Q200 262 272 300 L282 350 Q200 372 118 350 Z" fill="#06B6D4"/>
+      <line x1="200" y1="64" x2="200" y2="96" stroke="#1D4ED8" stroke-width="6" stroke-linecap="round"/>
+      <circle cx="200" cy="58" r="12" fill="#22D3EE"/>
+      <path d="M84 186 Q84 70 200 70 Q316 70 316 186" fill="none" stroke="#0F172A" stroke-width="14" stroke-linecap="round"/>
+      <rect x="86" y="92" width="228" height="196" rx="72" fill="#2563EB"/>
+      <rect x="58" y="148" width="44" height="84" rx="20" fill="#0F172A"/><rect x="298" y="148" width="44" height="84" rx="20" fill="#0F172A"/>
+      <rect x="112" y="130" width="176" height="128" rx="52" fill="#0F1B3D"/>
+      <ellipse cx="160" cy="180" rx="14" ry="18" fill="#67E8F9"/><ellipse cx="240" cy="180" rx="14" ry="18" fill="#67E8F9"/>
+      <path id="aiMouth" d="M180 222 Q200 236 220 222" fill="none" stroke="#67E8F9" stroke-width="5" stroke-linecap="round"/>
+    </svg>
+    <div class="ai-say" id="aiSay">E aí! Eu sou o DJ IA. Fala ou escreve qual música você quer.</div>
+  </div>
+  <div class="ai-row"><input id="aiQ" placeholder="Ex.: toca Evidências do Chitãozinho" maxlength="120" enterkeyhint="search">
+  <button class="ai-mic" id="aiMic" type="button" aria-label="Falar o pedido">🎤</button></div>
   <button id="aiGo">🔎 Procurar e tocar</button>
   <div class="ai-tips" id="aiTips"><span>Evidências Chitãozinho</span><span>Ana Castela</span><span>Henrique e Juliano</span></div>
   <div class="msg" id="aiMsg"></div>
-  <div class="label" style="margin-top:6px">Dica: aperta o microfone do teclado pra falar em vez de digitar.</div>
+  <div class="label" style="margin-top:6px" id="aiTip">Aperta o 🎤 e fala o nome da música.</div>
 </div>
 
 <script>
@@ -150,6 +170,40 @@
   };
 
 
+
+  var aiMouth = $('aiMouth'), aiTalk = false, aiOpenV = 0, aiRaf = 0;
+  function aiFrame() {
+    var tgt = aiTalk ? (Math.random() < .18 ? 0 : .25 + Math.random() * .75) : 0;
+    aiOpenV += (tgt - aiOpenV) * .5;
+    if (aiOpenV < .06) { aiMouth.setAttribute('d', 'M180 222 Q200 236 220 222'); aiMouth.setAttribute('fill', 'none'); }
+    else { var o = aiOpenV, w = 22 - o * 6, t = 220 - o * 6, b = 222 + o * 26;
+      aiMouth.setAttribute('d', 'M' + (200 - w) + ' ' + t + ' Q200 ' + (t - 4) + ' ' + (200 + w) + ' ' + t + ' Q' + (202 + w) + ' ' + (b - 6) + ' 200 ' + b + ' Q' + (198 - w) + ' ' + (b - 6) + ' ' + (200 - w) + ' ' + t + ' Z');
+      aiMouth.setAttribute('fill', '#0E7490'); }
+    if (aiTalk || aiOpenV > .02) aiRaf = setTimeout(aiFrame, 85); else aiRaf = 0;
+  }
+  function aiSpeak(text) {
+    $('aiSay').textContent = text;
+    aiTalk = true; if (!aiRaf) aiFrame();
+    var stop = setTimeout(function () { aiTalk = false; }, Math.max(1500, text.length * 75));
+    try {
+      speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text); u.lang = 'pt-BR'; u.pitch = 1.2; u.rate = 1.05;
+      var v = speechSynthesis.getVoices().filter(function (x) { return /^pt/i.test(x.lang); })[0]; if (v) u.voice = v;
+      u.onend = function () { clearTimeout(stop); aiTalk = false; };
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  var Rec = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null;
+  $('aiMic').onclick = function () {
+    if (!Rec) { $('aiTip').textContent = 'Aqui não dá pra ouvir direto: aperta o microfone do teclado e fala.'; $('aiQ').focus(); return; }
+    if (rec) { rec.stop(); return; }
+    rec = new Rec(); rec.lang = 'pt-BR'; rec.interimResults = false;
+    $('aiMic').classList.add('on'); $('aiTip').textContent = 'Pode falar…';
+    rec.onresult = function (e) { $('aiQ').value = e.results[0][0].transcript; aiAsk(); };
+    rec.onerror = function () { $('aiTip').textContent = 'Não consegui ouvir aqui. Aperta o microfone do teclado e fala.'; $('aiQ').focus(); };
+    rec.onend = function () { rec = null; $('aiMic').classList.remove('on'); };
+    try { rec.start(); } catch (e) { rec = null; $('aiMic').classList.remove('on'); }
+  };
   function aiOpen(v) { $('aiSheet').classList.toggle('open', v); $('aiDim').classList.toggle('open', v); if (v) setTimeout(function () { $('aiQ').focus(); }, 250); }
   $('aiFab').onclick = function () { aiOpen(true); };
   $('aiDim').onclick = function () { aiOpen(false); };
@@ -157,19 +211,20 @@
   $('aiQ').addEventListener('keydown', function (e) { if (e.key === 'Enter') aiAsk(); });
   $('aiGo').onclick = aiAsk;
   function aiSay(t, ok) { var m = $('aiMsg'); m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'err'); }
+  function nice(t) { return t.replace(/\s*[\(\[][^\)\]]*[\)\]]/g, '').split(' | ')[0].trim() || t; }
   function aiAsk() {
     var q = $('aiQ').value.trim();
-    if (!q) { aiSay('Fala qual música você quer', false); return; }
+    if (!q) { aiSpeak('Fala qual música você quer!'); return; }
     $('aiSheet').classList.add('ai-busy'); aiSay('Procurando “' + q + '”…', true);
     fetch('/festa/ia', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: 'q=' + encodeURIComponent(q) + '&n=' + encodeURIComponent($('name').value) })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         $('aiSheet').classList.remove('ai-busy');
-        if (j.ok) { aiSay('🎵 Achei! Na fila: ' + j.title, true); $('aiQ').value = ''; refresh(); setTimeout(function () { aiOpen(false); }, 1800); }
-        else aiSay(j.erro || 'Não achei', false);
+        if (j.ok) { aiSay('🎵 Na fila: ' + j.title, true); aiSpeak('Achei! ' + nice(j.title) + '. Já tá na fila!'); $('aiQ').value = ''; refresh(); }
+        else { aiSay('', true); aiSpeak(j.erro || 'Não achei essa. Fala o nome do cantor junto!'); }
       })
-      .catch(function () { $('aiSheet').classList.remove('ai-busy'); aiSay('Sem conexão com o celular', false); });
+      .catch(function () { $('aiSheet').classList.remove('ai-busy'); aiSpeak('Perdi a conexão com o celular da festa.'); });
   }
 
   refresh();
