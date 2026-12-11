@@ -35,6 +35,22 @@
   .ok{color:#047857}.err{color:#B91C1C}
   progress{width:100%;height:8px;margin-top:10px;display:none}
   .off{text-align:center;padding:40px 10px;color:var(--soft)}
+  .ai-fab{position:fixed;right:16px;bottom:18px;width:62px;height:62px;border-radius:50%;border:0;margin:0;padding:0;
+    background:linear-gradient(135deg,#2563EB,#06B6D4);color:#fff;font-size:20px;font-weight:800;letter-spacing:.5px;
+    box-shadow:0 10px 28px rgba(37,99,235,.45);z-index:20}
+  .ai-fab:after{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid rgba(37,99,235,.35);animation:ring 2.4s infinite}
+  @keyframes ring{0%{transform:scale(.9);opacity:1}100%{transform:scale(1.25);opacity:0}}
+  .ai-sheet{position:fixed;left:0;right:0;bottom:0;background:#fff;border-radius:24px 24px 0 0;padding:20px 16px 26px;
+    box-shadow:0 -12px 40px rgba(15,23,42,.18);transform:translateY(110%);transition:transform .25s ease;z-index:30;max-width:520px;margin:0 auto}
+  .ai-sheet.open{transform:none}
+  .ai-dim{position:fixed;inset:0;background:rgba(15,23,42,.35);display:none;z-index:25}
+  .ai-dim.open{display:block}
+  .ai-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .ai-badge{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#2563EB,#06B6D4);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px}
+  .ai-tips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .ai-tips span{font-size:13px;background:#EFF6FF;color:#1D4ED8;padding:6px 10px;border-radius:14px;cursor:pointer}
+  .ai-busy{opacity:.6;pointer-events:none}
 </style>
 </head>
 <body>
@@ -67,6 +83,18 @@
   </div>
   <div class="off" id="off" style="display:none">O modo festa está desligado no celular de quem está transmitindo.</div>
 </main>
+<button class="ai-fab" id="aiFab" aria-label="Pedir música pra IA">IA</button>
+<div class="ai-dim" id="aiDim"></div>
+<div class="ai-sheet" id="aiSheet">
+  <div class="ai-head"><div class="ai-badge">IA</div>
+    <div><div class="title">Pede pra IA</div><div class="label">Fala o nome da música e do cantor que ela acha e põe na fila</div></div></div>
+  <input id="aiQ" placeholder="Ex.: toca Evidências do Chitãozinho" maxlength="120" enterkeyhint="search">
+  <button id="aiGo">🔎 Procurar e tocar</button>
+  <div class="ai-tips" id="aiTips"><span>Evidências Chitãozinho</span><span>Ana Castela</span><span>Henrique e Juliano</span></div>
+  <div class="msg" id="aiMsg"></div>
+  <div class="label" style="margin-top:6px">Dica: aperta o microfone do teclado pra falar em vez de digitar.</div>
+</div>
+
 <script>
   var $ = function (id) { return document.getElementById(id); };
   try { $('name').value = localStorage.getItem('nome') || ''; } catch (e) {}
@@ -120,6 +148,29 @@
     x.send(f);
     this.value = '';
   };
+
+
+  function aiOpen(v) { $('aiSheet').classList.toggle('open', v); $('aiDim').classList.toggle('open', v); if (v) setTimeout(function () { $('aiQ').focus(); }, 250); }
+  $('aiFab').onclick = function () { aiOpen(true); };
+  $('aiDim').onclick = function () { aiOpen(false); };
+  [].forEach.call($('aiTips').children, function (t) { t.onclick = function () { $('aiQ').value = t.textContent; aiAsk(); }; });
+  $('aiQ').addEventListener('keydown', function (e) { if (e.key === 'Enter') aiAsk(); });
+  $('aiGo').onclick = aiAsk;
+  function aiSay(t, ok) { var m = $('aiMsg'); m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'err'); }
+  function aiAsk() {
+    var q = $('aiQ').value.trim();
+    if (!q) { aiSay('Fala qual música você quer', false); return; }
+    $('aiSheet').classList.add('ai-busy'); aiSay('Procurando “' + q + '”…', true);
+    fetch('/festa/ia', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'q=' + encodeURIComponent(q) + '&n=' + encodeURIComponent($('name').value) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        $('aiSheet').classList.remove('ai-busy');
+        if (j.ok) { aiSay('🎵 Achei! Na fila: ' + j.title, true); $('aiQ').value = ''; refresh(); setTimeout(function () { aiOpen(false); }, 1800); }
+        else aiSay(j.erro || 'Não achei', false);
+      })
+      .catch(function () { $('aiSheet').classList.remove('ai-busy'); aiSay('Sem conexão com o celular', false); });
+  }
 
   refresh();
   setInterval(refresh, 3000);

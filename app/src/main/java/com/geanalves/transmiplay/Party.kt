@@ -117,6 +117,19 @@ object Party {
                 justAdded(item)
                 json(out, JSONObject().put("ok", true).put("title", item.title))
             }
+            "/festa/ia" -> {
+                if (method != "POST") { json(out, JSONObject().put("erro", "use POST"), "405 Method Not Allowed"); return }
+                val body = readBody(inp, bodyLen.coerceAtMost(4096))
+                val pedido = param(body, "q")?.trim()?.take(120) ?: ""
+                val by = param(body, "n")?.trim()?.take(30)?.ifBlank { null }
+                if (pedido.isBlank()) { json(out, JSONObject().put("erro", "Fala qual música você quer"), "400 Bad Request"); return }
+                val found = try { MusicAi.find(pedido) } catch (_: Exception) { null }
+                if (found == null) { json(out, JSONObject().put("erro", "Não achei essa música. Tenta com o nome do cantor junto."), "404 Not Found"); return }
+                val item = MusicAi.toItem(found, by)
+                Hub.enqueueIn(group, item)
+                justAdded(item)
+                json(out, JSONObject().put("ok", true).put("title", found.title).put("canal", found.channel))
+            }
             "/festa/enviar" -> {
                 if (method != "POST") { json(out, JSONObject().put("erro", "use POST"), "405 Method Not Allowed"); return }
                 if (bodyLen <= 0 || bodyLen > MAX_UPLOAD) { json(out, JSONObject().put("erro", "Arquivo grande demais (máximo 150 MB)"), "413 Payload Too Large"); return }

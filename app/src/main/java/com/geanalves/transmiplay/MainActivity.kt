@@ -284,6 +284,7 @@ class MainActivity : Activity() {
 
         selectTab(0)
         selectSource(source)
+        addAiButton()
         return root
     }
 
@@ -1584,9 +1585,99 @@ class MainActivity : Activity() {
         }
     }
 
+    // ================================================================== IA de música
+
+    private var aiInput: android.widget.EditText? = null
+
+    /** bolinha "IA" no cantinho: pede música por voz ou texto, ela procura e toca */
+    private fun addAiButton() {
+        val fab = TextView(this).apply {
+            text = "IA"; textSize = 19f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Neon.purple, Neon.blue)).apply { shape = android.graphics.drawable.GradientDrawable.OVAL }
+            elevation = d(8).toFloat()
+            contentDescription = "Pedir música pra IA"
+            setOnClickListener { showAi() }
+        }
+        root.addView(fab, FrameLayout.LayoutParams(d(60), d(60), Gravity.BOTTOM or Gravity.END).apply {
+            setMargins(0, 0, d(18), d(84))
+        })
+    }
+
+    private fun showAi(start: String = "") {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(20), d(8), d(20), 0) }
+        box.addView(t("Fala o nome da música e do cantor. A IA procura no YouTube e põe pra tocar nas TVs.", 14f, Neon.soft))
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, d(12), 0, 0) }
+        val input = android.widget.EditText(this).apply {
+            hint = "Ex.: toca Evidências do Chitãozinho"; setText(start); textSize = 16f; setSingleLine()
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+        }
+        aiInput = input
+        row.addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        row.addView(TextView(this).apply {
+            text = "🎤"; textSize = 22f; gravity = Gravity.CENTER
+            background = Neon.circle(Neon.cardHi, Neon.stroke, d(1))
+            setOnClickListener { listenAi() }
+        }, LinearLayout.LayoutParams(d(48), d(48)).apply { leftMargin = d(8) })
+        box.addView(row)
+        val status = t("", 14f, Neon.soft).apply { setPadding(0, d(10), 0, 0) }
+        box.addView(status)
+
+        val dlg = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+            .setTitle("IA · Pedir música")
+            .setView(box)
+            .setPositiveButton("Procurar e tocar", null)
+            .setNegativeButton("Fechar", null)
+            .create()
+        fun go() {
+            val q = input.text.toString().trim()
+            if (q.isEmpty()) { status.text = "Fala qual música você quer"; return }
+            status.setTextColor(Neon.soft); status.text = "Procurando “$q”…"
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = false
+            Thread {
+                val f = try { MusicAi.find(q) } catch (_: Exception) { null }
+                runOnUiThread {
+                    dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = true
+                    if (f == null) {
+                        status.setTextColor(Neon.red); status.text = "Não achei. Tenta com o nome do cantor junto (ou confere a internet)."
+                    } else {
+                        val item = MusicAi.toItem(f)
+                        if (Party.on) Hub.enqueueIn(Party.group, item) else Hub.enqueue(item)
+                        toast("🎵 ${f.title}")
+                        dlg.dismiss()
+                    }
+                }
+            }.start()
+        }
+        input.setOnEditorActionListener { _, _, _ -> go(); true }
+        dlg.setOnShowListener { dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { go() } }
+        dlg.setOnDismissListener { aiInput = null }
+        dlg.show()
+        if (start.isNotEmpty()) go()
+    }
+
+    /** abre o reconhecimento de voz do Google (sem precisar de permissão) */
+    private fun listenAi() {
+        val i = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Qual música?")
+        try { startActivityForResult(i, REQ_VOICE) } catch (_: Exception) { toast("Esse celular não tem reconhecimento de voz. Digita o nome.") }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_VOICE && resultCode == RESULT_OK) {
+            val said = data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!said.isNullOrBlank()) {
+                val box = aiInput
+                if (box != null) { box.setText(said); box.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) }
+                else showAi(said)
+            }
+            return
+        }
         if (requestCode == REQ_PICK && resultCode == RESULT_OK && data != null) {
             val uris = mutableListOf<Uri>()
             data.clipData?.let { c -> for (k in 0 until c.itemCount) uris += c.getItemAt(k).uri }
@@ -1610,6 +1701,7 @@ class MainActivity : Activity() {
         const val REQ_AUDIO = 2
         const val REQ_PROJECTION = 3
         const val REQ_MIC = 4
+        const val REQ_VOICE = 5
         const val EXTRA_MODE = "mode"
         const val EXTRA_CONTROL = "control"
     }
