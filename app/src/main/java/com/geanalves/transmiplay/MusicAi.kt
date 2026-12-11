@@ -7,7 +7,7 @@ import java.net.URL
 import java.net.URLEncoder
 
 /**
- * IA de música: a pessoa fala ou escreve o pedido ("toca Evidências do Chitãozinho"),
+ * DJ IA: a pessoa fala ou escreve o pedido ("toca Evidências do Chitãozinho"),
  * a IA entende o que é a música, procura no YouTube e põe pra tocar nas TVs.
  * Funciona sem chave de API.
  */
@@ -15,7 +15,7 @@ object MusicAi {
     data class Found(val id: String, val title: String, val channel: String, val durMs: Long)
 
     private val FILLER = listOf(
-        "ia", "jarvis", "ei", "oi", "olá", "ola", "por favor", "por gentileza", "pra mim", "para mim", "pra nós", "pra gente",
+        "dj ia", "dj", "ia", "ei", "oi", "olá", "ola", "por favor", "por gentileza", "pra mim", "para mim", "pra nós", "pra gente",
         "toca", "toque", "tocar", "coloca", "coloque", "colocar", "põe", "poe", "põem", "bota", "bote", "botar",
         "manda", "mande", "solta", "solte", "quero ouvir", "quero escutar", "eu quero", "quero", "queria", "procura", "procure",
         "pesquisa", "pesquise", "a música", "a musica", "uma música", "uma musica", "música", "musica", "o som", "som", "aí", "ai", "agora",

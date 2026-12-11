@@ -1585,19 +1585,19 @@ class MainActivity : Activity() {
         }
     }
 
-    // ================================================================== IA de música
+    // ================================================================== DJ IA
 
     private var aiInput: android.widget.EditText? = null
 
-    /** bolinha "IA" no cantinho: pede música por voz ou texto, ela procura e toca */
+    /** bolinha "DJ IA" no cantinho: pede música por voz ou texto, ela procura e toca */
     private fun addAiButton() {
         val fab = TextView(this).apply {
-            text = "IA"; textSize = 19f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            text = "DJ\nIA"; textSize = 14f; setLineSpacing(0f, 0.85f); setTextColor(Color.WHITE); gravity = Gravity.CENTER
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Neon.purple, Neon.blue)).apply { shape = android.graphics.drawable.GradientDrawable.OVAL }
             elevation = d(8).toFloat()
-            contentDescription = "Pedir música pra IA"
+            contentDescription = "Pedir música pro DJ IA"
             setOnClickListener { showAi() }
         }
         root.addView(fab, FrameLayout.LayoutParams(d(60), d(60), Gravity.BOTTOM or Gravity.END).apply {
@@ -1607,7 +1607,7 @@ class MainActivity : Activity() {
 
     private fun showAi(start: String = "") {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(20), d(8), d(20), 0) }
-        box.addView(t("Fala o nome da música e do cantor. A IA procura no YouTube e põe pra tocar nas TVs.", 14f, Neon.soft))
+        box.addView(t("Fala o nome da música e do cantor. O DJ IA procura no YouTube e põe pra tocar nas TVs.", 14f, Neon.soft))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, d(12), 0, 0) }
         val input = android.widget.EditText(this).apply {
             hint = "Ex.: toca Evidências do Chitãozinho"; setText(start); textSize = 16f; setSingleLine()
@@ -1625,7 +1625,7 @@ class MainActivity : Activity() {
         box.addView(status)
 
         val dlg = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-            .setTitle("IA · Pedir música")
+            .setTitle("DJ IA · Pedir música")
             .setView(box)
             .setPositiveButton("Procurar e tocar", null)
             .setNegativeButton("Fechar", null)
