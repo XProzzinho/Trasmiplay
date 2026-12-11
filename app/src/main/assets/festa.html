@@ -51,6 +51,14 @@
   .ai-tips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
   .ai-tips span{font-size:13px;background:#EFF6FF;color:#1D4ED8;padding:6px 10px;border-radius:14px;cursor:pointer}
   .ai-busy{opacity:.6;pointer-events:none}
+  .ai-sheet{max-height:88vh;overflow-y:auto}
+  .ai-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+  .ai-res{display:flex;gap:10px;align-items:center;width:100%;margin:0;padding:6px;text-align:left;background:#fff;color:#0F172A;border:1px solid #DCE6F5;border-radius:14px;font:inherit;cursor:pointer}
+  .ai-res:active{background:#EFF6FF}
+  .ai-res img{width:112px;height:63px;object-fit:cover;border-radius:10px;flex:none;background:#E2E8F0}
+  .ai-res b{display:block;font-size:14px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .ai-res small{display:block;color:#64748B;font-size:12px;margin-top:3px}
+  .ai-res .add{margin-left:auto;flex:none;width:36px;height:36px;border-radius:50%;background:#2563EB;color:#fff;display:grid;place-items:center;font-size:20px;font-weight:800}
   .ai-bot{width:76px;height:76px;flex:none}
   .ai-say{background:#EFF6FF;border-radius:16px;padding:10px 12px;font-weight:700;font-size:15px;flex:1}
   .ai-row{display:flex;gap:8px;align-items:center}
@@ -109,9 +117,10 @@
   </div>
   <div class="ai-row"><input id="aiQ" placeholder="Ex.: toca Evidências do Chitãozinho" maxlength="120" enterkeyhint="search">
   <button class="ai-mic" id="aiMic" type="button" aria-label="Falar o pedido">🎤</button></div>
-  <button id="aiGo">🔎 Procurar e tocar</button>
+  <button id="aiGo">🔎 Procurar</button>
   <div class="ai-tips" id="aiTips"><span>Evidências Chitãozinho</span><span>Ana Castela</span><span>Henrique e Juliano</span></div>
   <div class="msg" id="aiMsg"></div>
+  <div class="ai-list" id="aiList"></div>
   <div class="label" style="margin-top:6px" id="aiTip">Aperta o 🎤 e fala o nome da música.</div>
 </div>
 
@@ -212,17 +221,44 @@
   $('aiGo').onclick = aiAsk;
   function aiSay(t, ok) { var m = $('aiMsg'); m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'err'); }
   function nice(t) { return t.replace(/\s*[\(\[][^\)\]]*[\)\]]/g, '').split(' | ')[0].trim() || t; }
+  function aiPost(body) {
+    return fetch('/festa/ia', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body + '&n=' + encodeURIComponent($('name').value) }).then(function (r) { return r.json(); });
+  }
   function aiAsk() {
     var q = $('aiQ').value.trim();
     if (!q) { aiSpeak('Fala qual música você quer!'); return; }
-    $('aiSheet').classList.add('ai-busy'); aiSay('Procurando “' + q + '”…', true);
-    fetch('/festa/ia', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: 'q=' + encodeURIComponent(q) + '&n=' + encodeURIComponent($('name').value) })
-      .then(function (r) { return r.json(); })
+    $('aiSheet').classList.add('ai-busy'); aiSay('Procurando “' + q + '”…', true); $('aiList').innerHTML = '';
+    aiPost('q=' + encodeURIComponent(q))
       .then(function (j) {
         $('aiSheet').classList.remove('ai-busy');
-        if (j.ok) { aiSay('🎵 Na fila: ' + j.title, true); aiSpeak('Achei! ' + nice(j.title) + '. Já tá na fila!'); $('aiQ').value = ''; refresh(); }
+        if (j.ok && j.lista && j.lista.length) { aiSay('', true); aiList(j.lista); aiSpeak('Achei essas! Toca na que você quer.'); }
         else { aiSay('', true); aiSpeak(j.erro || 'Não achei essa. Fala o nome do cantor junto!'); }
+      })
+      .catch(function () { $('aiSheet').classList.remove('ai-busy'); aiSpeak('Perdi a conexão com o celular da festa.'); });
+  }
+  function aiList(list) {
+    var box = $('aiList'); box.innerHTML = ''; $('aiTips').hidden = true;
+    list.forEach(function (m) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'ai-res';
+      var img = document.createElement('img'); img.src = m.capa; img.alt = ''; img.loading = 'lazy';
+      var txt = document.createElement('div'); txt.style.minWidth = '0';
+      var t = document.createElement('b'); t.textContent = m.title;
+      var c = document.createElement('small'); c.textContent = (m.canal ? m.canal + ' · ' : '') + m.dur;
+      txt.appendChild(t); txt.appendChild(c);
+      var add = document.createElement('span'); add.className = 'add'; add.textContent = '+';
+      b.appendChild(img); b.appendChild(txt); b.appendChild(add);
+      b.onclick = function () { aiPick(m); };
+      box.appendChild(b);
+    });
+  }
+  function aiPick(m) {
+    $('aiSheet').classList.add('ai-busy');
+    aiPost('id=' + encodeURIComponent(m.id))
+      .then(function (j) {
+        $('aiSheet').classList.remove('ai-busy');
+        if (j.ok) { $('aiList').innerHTML = ''; $('aiTips').hidden = false; $('aiQ').value = ''; aiSay('🎵 Na fila: ' + j.title, true); aiSpeak('Boa escolha! ' + nice(j.title) + '. Já tá na fila!'); refresh(); }
+        else aiSpeak(j.erro || 'Não deu pra colocar essa.');
       })
       .catch(function () { $('aiSheet').classList.remove('ai-busy'); aiSpeak('Perdi a conexão com o celular da festa.'); });
   }

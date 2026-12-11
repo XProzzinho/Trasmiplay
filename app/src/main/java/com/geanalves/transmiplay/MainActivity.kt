@@ -1633,6 +1633,8 @@ class MainActivity : Activity() {
             setOnClickListener { listenAi() }
         }, LinearLayout.LayoutParams(d(48), d(48)).apply { leftMargin = d(8) })
         box.addView(row)
+        val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, d(6), 0, 0) }
+        box.addView(results)
         box.addView(t("⚙  Voz do DJ: ${DjIa.voiceName}" + if (DjIa.key.isBlank()) " (voz do celular)" else " (ElevenLabs)", 14f, Neon.lilac, true).apply {
             setPadding(0, d(12), 0, d(4))
             setOnClickListener { showDjVoice() }
@@ -1640,37 +1642,84 @@ class MainActivity : Activity() {
 
         val dlg = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
             .setTitle("DJ IA")
-            .setView(box)
-            .setPositiveButton("Procurar e tocar", null)
+            .setView(android.widget.ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Procurar", null)
             .setNegativeButton("Fechar", null)
             .create()
+        var pick: (MusicAi.Found) -> Unit = {}
         fun go() {
             val q = input.text.toString().trim()
             if (q.isEmpty()) { reply("Fala qual música você quer!"); return }
             bubble.text = "Procurando “$q”…"
             dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = false
             Thread {
-                val f = try { MusicAi.find(q) } catch (_: Exception) { null }
+                val list = try { MusicAi.findAll(q) } catch (_: Exception) { emptyList() }
                 runOnUiThread {
                     dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = true
-                    if (f == null) { reply("Não achei essa. Tenta falar o nome do cantor junto!"); return@runOnUiThread }
-                    val item = MusicAi.toItem(f)
-                    val g = if (Party.on) Party.group else null
-                    val ses = g?.let { Hub.sessionFor(it) }
-                    val busy = if (ses != null) ses.current != null else Hub.current != null
-                    val pos = (ses?.queue?.size ?: Hub.queue.size) + 1
-                    if (g != null) Hub.enqueueIn(g, item) else Hub.enqueue(item)
-                    val name = DjIa.speakable(f.title)
-                    reply(if (busy) "Achei! $name. Coloquei na fila, é a número $pos." else "Achei! $name. Vai tocar agora!")
-                    input.setText("")
+                    results.removeAllViews()
+                    if (list.isEmpty()) { reply("Não achei essa. Tenta falar o nome do cantor junto!"); return@runOnUiThread }
+                    reply("Achei essas! Toca na que você quer.")
+                    list.forEach { f -> results.addView(resultRow(f) { pick(f) }) }
                 }
             }.start()
         }
+        fun pickImpl(f: MusicAi.Found) {
+            val item = MusicAi.toItem(f)
+            val g = if (Party.on) Party.group else null
+            val ses = g?.let { Hub.sessionFor(it) }
+            val busy = if (ses != null) ses.current != null else Hub.current != null
+            val pos = (ses?.queue?.size ?: Hub.queue.size) + 1
+            if (g != null) Hub.enqueueIn(g, item) else Hub.enqueue(item)
+            val name = DjIa.speakable(f.title)
+            results.removeAllViews()
+            input.setText("")
+            reply(if (busy) "Boa escolha! $name. Coloquei na fila, é a número $pos." else "Boa escolha! $name. Vai tocar agora!")
+        }
+        pick = ::pickImpl
         input.setOnEditorActionListener { _, _, _ -> go(); true }
         dlg.setOnShowListener { dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { go() } }
         dlg.setOnDismissListener { aiInput = null; DjIa.onTalk = null; DjIa.stop() }
         dlg.show()
         if (start.isNotEmpty()) go()
+    }
+
+    /** uma linha da lista: capa, nome, canal e duração */
+    private fun resultRow(f: MusicAi.Found, onPick: () -> Unit): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(d(6), d(6), d(10), d(6))
+            background = Neon.cardBg(this@MainActivity, Neon.cardHi, 14, Neon.stroke, 1)
+            isClickable = true; isFocusable = true
+            setOnClickListener { onPick() }
+        }
+        val img = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackgroundColor(0xFFE2E8F0.toInt())
+            clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, d(10).toFloat()) }
+            }
+        }
+        row.addView(img, LinearLayout.LayoutParams(d(112), d(63)))
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(10), 0, d(6), 0) }
+        col.addView(t(f.title, 14f, Neon.white, true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+        col.addView(t((if (f.channel.isNotBlank()) f.channel + " · " else "") + MusicAi.minutes(f.durMs), 12f, Neon.soft).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+        row.addView(col, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        row.addView(TextView(this).apply {
+            text = "+"; textSize = 20f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = Neon.circle(Neon.blue, Neon.blue, 0)
+        }, LinearLayout.LayoutParams(d(36), d(36)))
+        val cover = MusicAi.cover(f.id)
+        thread(isDaemon = true) {
+            try {
+                val c = URL(cover.replace("hqdefault", "mqdefault")).openConnection() as HttpURLConnection
+                c.connectTimeout = 6000; c.readTimeout = 8000
+                val bytes = c.inputStream.use { it.readBytes() }
+                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@thread
+                ui.post { img.setImageBitmap(bmp) }
+            } catch (_: Exception) {}
+        }
+        return row.apply { layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = d(8) } }
     }
 
     /** escolher a voz do DJ IA (ElevenLabs) e se ele anuncia nas TVs */

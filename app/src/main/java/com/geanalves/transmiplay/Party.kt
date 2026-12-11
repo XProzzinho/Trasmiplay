@@ -122,13 +122,26 @@ object Party {
                 val body = readBody(inp, bodyLen.coerceAtMost(4096))
                 val pedido = param(body, "q")?.trim()?.take(120) ?: ""
                 val by = param(body, "n")?.trim()?.take(30)?.ifBlank { null }
+                val id = param(body, "id")?.trim() ?: ""
+                if (id.isNotEmpty()) {
+                    // a pessoa escolheu uma da lista
+                    val f = MusicAi.byId(id)
+                    if (f == null) { json(out, JSONObject().put("erro", "Essa sumiu da lista. Pesquisa de novo."), "404 Not Found"); return }
+                    val item = MusicAi.toItem(f, by)
+                    Hub.enqueueIn(group, item)
+                    justAdded(item)
+                    json(out, JSONObject().put("ok", true).put("title", f.title).put("canal", f.channel))
+                    return
+                }
                 if (pedido.isBlank()) { json(out, JSONObject().put("erro", "Fala qual música você quer"), "400 Bad Request"); return }
-                val found = try { MusicAi.find(pedido) } catch (_: Exception) { null }
-                if (found == null) { json(out, JSONObject().put("erro", "Não achei essa música. Tenta com o nome do cantor junto."), "404 Not Found"); return }
-                val item = MusicAi.toItem(found, by)
-                Hub.enqueueIn(group, item)
-                justAdded(item)
-                json(out, JSONObject().put("ok", true).put("title", found.title).put("canal", found.channel))
+                val list = try { MusicAi.findAll(pedido) } catch (_: Exception) { emptyList() }
+                if (list.isEmpty()) { json(out, JSONObject().put("erro", "Não achei essa música. Tenta com o nome do cantor junto."), "404 Not Found"); return }
+                val arr = org.json.JSONArray()
+                list.forEach { f ->
+                    arr.put(JSONObject().put("id", f.id).put("title", f.title).put("canal", f.channel)
+                        .put("dur", MusicAi.minutes(f.durMs)).put("capa", MusicAi.cover(f.id)))
+                }
+                json(out, JSONObject().put("ok", true).put("lista", arr))
             }
             "/festa/enviar" -> {
                 if (method != "POST") { json(out, JSONObject().put("erro", "use POST"), "405 Method Not Allowed"); return }

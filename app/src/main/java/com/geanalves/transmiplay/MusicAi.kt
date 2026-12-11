@@ -113,11 +113,24 @@ object MusicAi {
     }
 
     /** entende o pedido e acha a melhor música (null se não achou) */
-    fun find(raw: String): Found? {
+    fun find(raw: String): Found? = findAll(raw).firstOrNull()
+
+    /** entende o pedido e devolve a lista de opções (com capa), pra pessoa escolher */
+    fun findAll(raw: String, max: Int = 6): List<Found> {
         val q = clean(raw)
-        if (q.isBlank()) return null
-        return search(q).firstOrNull() ?: search("$q música").firstOrNull()
+        if (q.isBlank()) return emptyList()
+        val r = search(q, max).ifEmpty { search("$q música", max) }
+        synchronized(seen) { r.forEach { seen[it.id] = it }; while (seen.size > 80) seen.remove(seen.keys.first()) }
+        return r
     }
 
-    fun toItem(f: Found, by: String? = null) = Hub.Item("youtube", f.id, f.title.take(80), durMs = f.durMs, by = by)
+    /** músicas que já apareceram numa busca (a página do QR Code escolhe pelo id) */
+    private val seen = LinkedHashMap<String, Found>()
+    fun byId(id: String): Found? = synchronized(seen) { seen[id] }
+
+    fun cover(id: String) = "https://i.ytimg.com/vi/$id/hqdefault.jpg"
+    fun minutes(ms: Long): String { val s = ms / 1000; return "%d:%02d".format(s / 60, s % 60) }
+
+    fun toItem(f: Found, by: String? = null) =
+        Hub.Item("youtube", f.id, f.title.take(80), durMs = f.durMs, thumb = cover(f.id), by = by)
 }
