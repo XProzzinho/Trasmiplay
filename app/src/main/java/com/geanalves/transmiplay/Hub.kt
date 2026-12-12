@@ -190,6 +190,9 @@ object Hub {
     fun setBootStart(on: Boolean) { prefs().edit().putBoolean("boot_start", on).apply(); sendCfgAll() }
     private fun cfgMsg(g: String) = JSONObject().put("t", "cfg").put("quality", quality).put("sync", tvSyncOn(g)).put("boot", bootStart).put("lock", tvLock)
 
+    /** TV que é a central da festa (a primeira ligada que contou a festa dela) */
+    fun centralTv(): TvConn? = tvs.firstOrNull { it.enabled && it.central && it.party != null }
+
     /** TVs travadas: ninguém mexe nelas pelo controle nem pelo toque */
     val tvLock: Boolean get() = prefs().getBoolean("tv_lock", false)
     fun setTvLock(on: Boolean) {
@@ -386,9 +389,14 @@ object Hub {
             send(JSONObject().put("t", "beep").put("at", at).put("freq", freq).put("ms", 120))
         @Volatile var enabled: Boolean = true
         @Volatile var group: String = "Principal"
+        /** TV que é a central da festa (Simul TV novo): ela cuida da fila sozinha */
+        @Volatile var central = false
+        /** festa da TV: link do QR, senha e ajustes (o que a TV contou) */
+        @Volatile var party: JSONObject? = null
         /** manda pra essa TV o que o grupo dela está tocando */
         fun sendCurrent() {
-            current?.let { send(loadMsg(it)); send(stateMsg()) }
+            // TV central: só manda se o celular estiver mesmo tocando algo (senão atrapalha a festa dela)
+            if (!central || playing) current?.let { send(loadMsg(it)); send(stateMsg()) }
             if (caixinha && liveGroup == group) send(audioMsg(true))
             if (mirroring && liveGroup == group) send(mirrorMsg(true))
         }
@@ -444,6 +452,7 @@ object Hub {
                         "ping" -> send(JSONObject().put("t", "pong").put("c", j.optLong("c")).put("s", now()))
                         "hello" -> {
                             name = j.optString("name", name)
+                            central = j.optBoolean("central")
                             adj = prefs().getInt("adj_$name", 0)
                             enabled = prefs().getBoolean("on_$name", true)
                             vol = prefs().getInt("vol_$name", 100)
@@ -458,6 +467,7 @@ object Hub {
                         }
                         "info" -> onInfo(j.optInt("id"), j.optLong("dur"))
                         // destravaram a TV pelo código secreto do controle
+                        "tvparty" -> { party = j; notifyUi() }
                         "lockstate" -> { prefs().edit().putBoolean("tv_lock", j.optBoolean("on")).apply(); notifyUi() }
                         "ended" -> onEnded(j.optInt("id"))
                         "error" -> onTvError(this, j)

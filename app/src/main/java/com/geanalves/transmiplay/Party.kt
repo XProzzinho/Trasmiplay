@@ -18,7 +18,30 @@ object Party {
 
     // festa ligada por padrão: o QR já aparece na tela inicial do Simul TV
     // ("party_on2": quem tinha encerrado a festa numa versão antiga volta com ela ligada)
-    val on: Boolean get() = prefs().getBoolean("party_on2", true)
+    val on: Boolean get() = prefs().getBoolean("party_on2", true) && Hub.centralTv() == null
+
+    // ---------------------------------------------------------------- festa da TV central
+
+    /** manda um ajuste pra festa da TV central */
+    fun tvCfg(j: JSONObject) { Hub.centralTv()?.send(j.put("t", "tvpartycfg")) }
+
+    /** põe um vídeo do YouTube na fila da festa da TV central (pelo endereço dela) */
+    fun requestOnTv(videoId: String, by: String?): String? {
+        val tv = Hub.centralTv() ?: return "Nenhuma TV com a festa ligada"
+        val url = tv.party?.optString("url")?.takeIf { it.startsWith("http") } ?: return "A TV ainda não mandou o endereço da festa"
+        return try {
+            val c = java.net.URL("$url/link").openConnection() as java.net.HttpURLConnection
+            c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 4000; c.readTimeout = 15000
+            c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            val pin = tv.party?.optString("pin") ?: ""
+            val body = "u=" + java.net.URLEncoder.encode("https://youtu.be/$videoId", "UTF-8") +
+                "&n=" + java.net.URLEncoder.encode(by ?: "", "UTF-8") + "&pin=" + pin
+            c.outputStream.use { it.write(body.toByteArray()) }
+            val code = c.responseCode
+            val txt = (if (code in 200..299) c.inputStream else c.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+            if (code in 200..299) null else (try { JSONObject(txt).optString("erro") } catch (_: Exception) { "" }).ifBlank { "A TV não aceitou (erro $code)" }
+        } catch (_: Exception) { "Não consegui falar com a TV" }
+    }
     /** grupo de TVs que recebe as músicas da festa */
     val group: String get() = prefs().getString("party_group", null)?.takeIf { it in Hub.groups } ?: Hub.active.group
     @Volatile var added = 0; private set

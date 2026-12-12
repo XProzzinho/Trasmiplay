@@ -32,6 +32,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
+import org.json.JSONObject
 import android.widget.Toast
 import com.geanalves.transmiplay.Neon.dp
 import java.net.HttpURLConnection
@@ -1091,8 +1092,75 @@ class MainActivity : Activity() {
         return android.graphics.Bitmap.createBitmap(px, size, size, android.graphics.Bitmap.Config.ARGB_8888)
     }
 
+    /** a festa está na TV (central): o celular mostra o QR/senha dela e manda os ajustes pra ela */
+    private fun renderTvParty(tv: Hub.TvConn, p: JSONObject) {
+        val url = p.optString("url")
+        partyBox.addView(t("🎉 A festa agora fica na TV ${tv.name}: ela mesma cuida da fila, das buscas e do DJ automático. " +
+            "O celular pode até sair do Wi-Fi que a festa continua.", 13f, Neon.soft), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        if (url.startsWith("http")) {
+            partyBox.addView(ImageView(this).apply { setImageBitmap(qr(url, 512)) },
+                LinearLayout.LayoutParams(d(220), d(220)).apply { topMargin = d(14) })
+            partyBox.addView(t(url, 14f, Neon.purple, true).apply { gravity = Gravity.CENTER; setPadding(0, d(8), 0, 0) },
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.addView(smallButton("Copiar link") {
+                (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("festa", url))
+                toast("Link copiado")
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            row.addView(smallButton("Compartilhar") {
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, "Põe sua música na festa: $url"), "Mandar o link"))
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = d(8) })
+            partyBox.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = d(12) })
+        }
+        fun setting(title: String, sub: String, value: String, onTap: () -> Unit) {
+            val r = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                background = Neon.cardBg(this@MainActivity, Color.WHITE, 14, Neon.stroke, 1)
+                setPadding(d(14), d(10), d(14), d(10)); setOnClickListener { onTap() }
+            }
+            val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            c.addView(t(title, 14f, Neon.white, true)); c.addView(t(sub, 12f, Neon.soft))
+            r.addView(c, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            r.addView(t(value, 15f, Neon.purple, true).apply { setPadding(d(10), 0, 0, 0) })
+            partyBox.addView(r, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = d(8) })
+        }
+        partyBox.addView(t("Ajustes da festa (na TV)", 13f, Neon.white, true).apply { setPadding(0, d(14), 0, 0) },
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val auto = p.optBoolean("auto", true)
+        setting("🎧 DJ automático", "Quando a fila acaba, a TV escolhe a próxima sozinha", if (auto) "Ligado" else "Desligado") {
+            Party.tvCfg(JSONObject().put("auto", !auto))
+        }
+        setting("🙋 Músicas por pessoa", "Quantas cada um pode ter na fila ao mesmo tempo", "${p.optInt("limit", 3)}") {
+            val opts = arrayOf("1", "2", "3", "5", "10")
+            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle("Músicas por pessoa na fila")
+                .setItems(opts) { _, i -> Party.tvCfg(JSONObject().put("limit", opts[i].toInt())) }
+                .show()
+        }
+        setting("📺 Travar as TVs", "Ninguém mexe no Simul TV pelo controle nem pelo toque. Destravar: aqui ou ⬆⬆⬇⬇⬅➡⬅➡ no controle",
+            if (Hub.tvLock) "Travadas" else "Livres") { Hub.setTvLock(!Hub.tvLock); partyKey = ""; renderParty() }
+        setting("🔒 Senha do dono", "Na página da festa, toque em \"Dono da festa\" e use essa senha pra pular, pausar e tirar músicas",
+            p.optString("pin")) {
+            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setMessage("Trocar a senha do dono?")
+                .setPositiveButton("Trocar") { _, _ -> Party.tvCfg(JSONObject().put("newPin", true)) }
+                .setNegativeButton("Cancelar", null).show()
+        }
+    }
+
     private fun renderParty() {
         if (!::partyBox.isInitialized) return
+        val central = Hub.centralTv()
+        if (central != null) {
+            val p = central.party ?: return
+            val key = "tv|${central.name}|$p|${Hub.tvLock}"
+            if (key == partyKey) return
+            partyKey = key
+            partyBox.removeAllViews()
+            renderTvParty(central, p)
+            return
+        }
         val url = Party.url()
         val key = "${Party.on}|$url|${Party.added}|${Party.group}|${Party.style}|${Party.autoDj}|${Party.limit}|${Party.pin}|${Hub.tvLock}"
         if (key == partyKey) return
@@ -1850,6 +1918,16 @@ class MainActivity : Activity() {
             }.start()
         }
         fun pickImpl(f: MusicAi.Found) {
+            if (Hub.centralTv() != null) {
+                // a festa é da TV: o pedido vai pra fila dela
+                results.removeAllViews(); input.setText("")
+                reply("Mandando pra TV…")
+                Thread {
+                    val err = Party.requestOnTv(f.id, Hub.deviceName())
+                    runOnUiThread { reply(err ?: "Boa escolha! ${DjIa.speakable(f.title)} está na fila da TV.") }
+                }.start()
+                return
+            }
             val item = MusicAi.toItem(f)
             val g = if (Party.on) Party.group else null
             val ses = g?.let { Hub.sessionFor(it) }
