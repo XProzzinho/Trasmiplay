@@ -25,6 +25,7 @@ object PhoneYt {
     private var webAlt: BackgroundWebView? = null   // segundo player: a música antiga toca nele enquanto abaixa
     private var fadeOld: BackgroundWebView? = null
     private var fadeSince = 0L
+    private var fadeStartAt = 0L   // quando a nova começou a tocar de verdade
     private var lastOldVol = -1
     private var lastNewVol = -1
     private var loadedSession = -1
@@ -108,7 +109,7 @@ object PhoneYt {
             endFade()
             if (Hub.fadeSession == Hub.sessionId && loadedSession != -1 && state == 1 && webAlt != null) {
                 fadeOld = web; web = webAlt; webAlt = fadeOld
-                fadeSince = now; lastOldVol = -1; lastNewVol = -1
+                fadeSince = now; fadeStartAt = 0L; lastOldVol = -1; lastNewVol = -1
                 web?.evaluateJavascript("volume(0, false)", null)
             } else web?.evaluateJavascript("stopVideo()", null)
             loadedSession = Hub.sessionId; loadedId = cur.url
@@ -180,12 +181,14 @@ object PhoneYt {
     /** a antiga abaixa e a nova sobe, no mesmo relógio das TVs */
     private fun fadeTick(adj: Int) {
         val old = fadeOld ?: return
-        val clock = Hub.now() - adj
-        val t = if (Hub.playing && clock >= Hub.baseAt) ((clock - Hub.baseAt).toFloat() / Hub.FADE_MS).coerceIn(0f, 1f) else 0f
+        val now = SystemClock.elapsedRealtime()
+        // só começa a misturar quando a nova já está tocando (senão fica um silêncio)
+        if (state == 1 && fadeStartAt == 0L) fadeStartAt = now
+        val t = if (fadeStartAt > 0) ((now - fadeStartAt).toFloat() / Hub.FADE_MS).coerceIn(0f, 1f) else 0f
         val o = ((1f - t) * 100).toInt(); val n = (t * 100).toInt()
         if (o != lastOldVol) { lastOldVol = o; old.evaluateJavascript("volume($o, false)", null) }
         if (n != lastNewVol) { lastNewVol = n; js("volume($n, false)") }
-        if (t >= 1f || SystemClock.elapsedRealtime() - fadeSince > Hub.FADE_MS + 20_000) endFade()
+        if (t >= 1f || now - fadeSince > Hub.FADE_MS + 25_000) endFade()
     }
 
     private fun endFade() {

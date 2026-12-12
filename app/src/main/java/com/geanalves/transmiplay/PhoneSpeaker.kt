@@ -36,6 +36,7 @@ object PhoneSpeaker : Hub.Syncable {
     private var player: ExoPlayer? = null
     private var fadeExo: ExoPlayer? = null   // música antiga abaixando na passagem
     private var fadeSince = 0L
+    private var fadeStartAt = 0L
     private var loadedSession = -1
     private var lastSpeed = 1f
     private var seekCooldown = 0L
@@ -113,11 +114,12 @@ object PhoneSpeaker : Hub.Syncable {
 
     private fun fadeTick() {
         val old = fadeExo ?: return
-        val clock = Hub.now() - adj
-        val t = if (Hub.playing && clock >= Hub.baseAt) ((clock - Hub.baseAt).toFloat() / Hub.FADE_MS).coerceIn(0f, 1f) else 0f
+        val now = SystemClock.elapsedRealtime()
+        if (player?.isPlaying == true && fadeStartAt == 0L) fadeStartAt = now
+        val t = if (fadeStartAt > 0) ((now - fadeStartAt).toFloat() / Hub.FADE_MS).coerceIn(0f, 1f) else 0f
         old.volume = 1f - t
         player?.volume = t
-        if (t >= 1f || SystemClock.elapsedRealtime() - fadeSince > Hub.FADE_MS + 20_000) endFade()
+        if (t >= 1f || now - fadeSince > Hub.FADE_MS + 25_000) endFade()
     }
 
     private fun sync() {
@@ -141,7 +143,7 @@ object PhoneSpeaker : Hub.Syncable {
             // passagem: a música antiga continua tocando neste player e vai abaixando
             endFade()
             if (Hub.fadeSession == Hub.sessionId && player?.isPlaying == true) {
-                fadeExo = player; player = null; fadeSince = SystemClock.elapsedRealtime(); lastSpeed = 1f
+                fadeExo = player; player = null; fadeSince = SystemClock.elapsedRealtime(); fadeStartAt = 0L; lastSpeed = 1f
             }
         }
         val p = player ?: ExoPlayer.Builder(app).build().also {
