@@ -16,7 +16,7 @@ object Party {
     private const val MAX_UPLOAD = 150L * 1024 * 1024
     private fun prefs() = Hub.app.getSharedPreferences("transmiplay", Context.MODE_PRIVATE)
 
-    val on: Boolean get() = prefs().getBoolean("party_on", false)
+    val on: Boolean get() = prefs().getBoolean("party_on", true) // festa ligada por padrão: o QR já aparece na TV
     /** grupo de TVs que recebe as músicas da festa */
     val group: String get() = prefs().getString("party_group", null)?.takeIf { it in Hub.groups } ?: Hub.active.group
     @Volatile var added = 0; private set
@@ -222,7 +222,9 @@ object Party {
         }
         Hub.sendToGroup(g, JSONObject().put("t", "party").put("on", true).put("url", url() ?: "").put("new", news).put("style", style)
             .put("now", cur?.let { JSONObject().put("title", it.title).put("by", it.by ?: "") })
-            .put("items", items).put("count", s.queue.size).put("left", total))
+            .put("items", items).put("count", s.queue.size).put("left", total)
+            // nada tocando (e sem espelhar tela/caixinha): a TV mostra o QR grande no meio
+            .put("idle", !Hub.live && (cur == null || (!s.playing && s.endedHandled))))
     }
 
     private fun readBody(inp: InputStream, len: Long): String {
