@@ -219,6 +219,16 @@ object Party {
         send(out, status, "application/json; charset=utf-8", j.toString().toByteArray())
 
     fun handle(out: OutputStream, method: String, path: String, query: String, inp: InputStream, bodyLen: Long, ip: String = "") {
+        // a festa agora é da TV: quem abrir a página do celular vai pra página da TV
+        val tvUrl = Hub.centralTv()?.party?.optString("url")?.takeIf { it.startsWith("http") }
+        if (tvUrl != null) {
+            if (path == "/festa" || path == "/festa/") {
+                out.write(("HTTP/1.1 302 Found\r\nLocation: $tvUrl\r\nContent-Length: 0\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n").toByteArray())
+                out.flush(); return
+            }
+            json(out, JSONObject().put("on", false).put("moved", tvUrl).put("erro", "A festa agora fica na TV. Abrindo a página dela…"), "409 Conflict")
+            return
+        }
         if (path == "/festa" || path == "/festa/") {
             val html = Hub.app.assets.open("festa.html").use { it.readBytes() }
             send(out, "200 OK", "text/html; charset=utf-8", html)

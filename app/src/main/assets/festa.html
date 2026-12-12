@@ -181,6 +181,7 @@
   }
   function refresh() {
     fetch('/festa/estado?v=' + encodeURIComponent(vid)).then(function (r) { return r.json(); }).then(function (j) {
+      if (j.moved) { location.replace(j.moved); return; } // a festa mudou pra TV
       $('app').style.display = j.on ? '' : 'none';
       $('off').style.display = j.on ? 'none' : '';
       if (!j.on) return;
@@ -280,7 +281,8 @@
   function nice(t) { return t.replace(/\s*[\(\[][^\)\]]*[\)\]]/g, '').split(' | ')[0].trim() || t; }
   function aiPost(body) {
     return fetch('/festa/ia', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: body + '&n=' + encodeURIComponent($('name').value) + (isOwner ? '&pin=' + encodeURIComponent(pin) : '') }).then(function (r) { return r.json(); });
+      body: body + '&n=' + encodeURIComponent($('name').value) + (isOwner ? '&pin=' + encodeURIComponent(pin) : '') }).then(function (r) { return r.json(); })
+      .then(function (j) { if (j.moved) location.replace(j.moved); return j; });
   }
   function aiAsk() {
     var q = $('aiQ').value.trim();
