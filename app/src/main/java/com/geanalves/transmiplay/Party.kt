@@ -395,7 +395,8 @@ object Party {
                 .put("idx", newIdx).put("in", newIn).put("now", playingNew)
         }
         Hub.sendToGroup(g, JSONObject().put("t", "party").put("on", true).put("url", url() ?: "").put("new", news).put("style", style)
-            .put("now", cur?.let { JSONObject().put("title", it.title).put("by", it.by ?: "") })
+            .put("now", cur?.let { JSONObject().put("title", it.title).put("by", it.by ?: "").put("likes", it.likes)
+                .put("pos", s.position()).put("dur", it.durMs).put("playing", s.playing) })
             .put("items", items).put("count", s.queue.size).put("left", total).put("rank", rankJson())
             // nada tocando (e sem espelhar tela/caixinha): a TV mostra o QR grande no meio
             .put("idle", !Hub.live && (cur == null || (!s.playing && s.endedHandled))))
