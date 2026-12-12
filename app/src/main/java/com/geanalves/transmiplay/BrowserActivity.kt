@@ -51,7 +51,7 @@ import java.util.concurrent.Executors
 
 /**
  * Navegador do Transmiplay: abre qualquer site, percebe os vídeos que a página toca
- * e manda pras TVs com o Simulplay.
+ * e manda pras TVs com o Simul TV.
  */
 /** endereços que costumam ser de vídeo de propaganda */
 fun looksLikeAdUrl(url: String): Boolean {
@@ -1117,7 +1117,7 @@ class BrowserActivity : Activity() {
 
     private fun cast(v: Video, forceForward: Boolean? = null) {
         if (Hub.tvs.isEmpty()) {
-            toast("Nenhuma TV conectada. Abra o Simulplay na TV, no mesmo Wi-Fi.")
+            toast("Nenhuma TV conectada. Abra o Simul TV na TV, no mesmo Wi-Fi.")
             showDevices()
             return
         }
@@ -1159,7 +1159,7 @@ class BrowserActivity : Activity() {
         }
         head.addView(text("Selecione o dispositivo para transmitir para", 18f))
         head.addView(text("Procurando por:", 13f, soft).apply { setPadding(0, dp(12), 0, 0) })
-        head.addView(text("Simulplay (Android TV, Google TV, Fire TV)", 12f, soft))
+        head.addView(text("Simul TV (Android TV, Google TV, Fire TV)", 12f, soft))
         c.addView(head)
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(6), 0, dp(6)) }
         devicesBox = box
@@ -1174,15 +1174,15 @@ class BrowserActivity : Activity() {
         c.addView(item("Solucionar problemas") {
             info(
                 "Solucionar problemas",
-                "• Abra o app Simulplay em cada TV.\n" +
+                "• Abra o app Simul TV em cada TV.\n" +
                     "• Celular e TVs precisam estar no mesmo Wi-Fi (ou TV no roteador do celular).\n" +
                     "• Alguns roteadores bloqueiam aparelhos de se verem (\"isolamento de clientes\" / rede de convidados). Use a rede principal.\n" +
-                    "• Feche e abra o Simulplay na TV se ela não aparecer em 10 segundos.\n" +
+                    "• Feche e abra o Simul TV na TV se ela não aparecer em 10 segundos.\n" +
                     "• Se o vídeo não carregar na TV, marque \"Encaminhar o vídeo através do telefone\" na Lista de vídeo.",
             )
         })
         c.addView(item("Ajustar atraso das TVs") { startActivity(Intent(this, MainActivity::class.java)) })
-        c.addView(item("Instalar o Simulplay na TV") {
+        c.addView(item("Instalar o Simul TV na TV") {
             info(
                 "Instalar na TV",
                 "No Fire TV ou na TV Android, instale o app Downloader e digite:\n\n" +
@@ -1201,7 +1201,7 @@ class BrowserActivity : Activity() {
         val box = devicesBox ?: return
         box.removeAllViews()
         if (Hub.tvs.isEmpty()) {
-            box.addView(text("Procurando TVs com o Simulplay aberto…", 14f, soft).apply {
+            box.addView(text("Procurando TVs com o Simul TV aberto…", 14f, soft).apply {
                 setPadding(dp(20), dp(16), dp(20), dp(16))
             })
             return

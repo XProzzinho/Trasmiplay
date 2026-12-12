@@ -111,7 +111,7 @@ class SpeakerDialog(private val act: Activity, private val tv: Hub.TvConn) {
             !st.optBoolean("perm", true) -> {
                 // só TVs com Android 12 ou mais chegam aqui
                 body.addView(t("Essa TV (Android 12 ou mais novo) só deixa ver as caixas com permissão.", 15f))
-                body.addView(button("Abrir permissões do Simulplay na TV", primary = true) { tv.bt("appsettings") }, lp(top = 12))
+                body.addView(button("Abrir permissões do Simul TV na TV", primary = true) { tv.bt("appsettings") }, lp(top = 12))
                 body.addView(t("Na TV: Permissões → Dispositivos por perto → Permitir. Depois volte aqui.", 13f, Neon.soft), lp(top = 8))
                 body.addView(button("Ou parear pela tela de Bluetooth da TV") { tv.bt("settings") }, lp(top = 12))
                 return

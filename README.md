@@ -1,6 +1,6 @@
 # Transmiplay (celular)
 
-Manda música e vídeo do celular pras TVs que estão com o **Simulplay** aberto, todas tocando juntas.
+Manda música e vídeo do celular pras TVs que estão com o **Simul TV** aberto, todas tocando juntas.
 
 **Baixar o APK:** https://github.com/XProzzinho/Trasmiplay/releases/latest/download/Transmiplay.apk
 
