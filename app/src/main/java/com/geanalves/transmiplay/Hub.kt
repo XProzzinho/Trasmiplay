@@ -41,7 +41,18 @@ object Hub {
         @Volatile var sub: Sub? = null,
         val thumb: String? = null,
         val by: String? = null,    // quem pôs na fila (modo festa)
-    )
+    ) {
+        /** número único na fila (curtir, tirar, subir pela página da festa) */
+        val qid: Int = qidSeq.incrementAndGet()
+        /** quem curtiu (id do celular de cada convidado) */
+        val voters: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+        val likes: Int get() = voters.size
+        /** posto pelo DJ automático (convidado sempre entra na frente) */
+        val auto: Boolean get() = by == AUTO_DJ
+    }
+
+    private val qidSeq = java.util.concurrent.atomic.AtomicInteger()
+    const val AUTO_DJ = "DJ da Festa"
 
     data class Sub(val url: String, val mime: String, val local: Boolean)
 
@@ -287,6 +298,10 @@ object Hub {
                     }
                 }
             }
+            // DJ automático: a fila vai acabar, escolhe a próxima sozinho
+            if (cur != null && playing && queue.isEmpty() && cur.durMs > 30_000 && now() > baseAt &&
+                cur.durMs - position() in 1..45_000 && Party.on && Party.autoDj && active.group == Party.group &&
+                !(currentIndex >= 0 && currentIndex + 1 < tracks.size)) Party.autoNext(cur)
             if (cur != null && playing && cur.durMs > 0 && position() >= cur.durMs && now() > baseAt) {
                 if (basePos + (now() - baseAt) > cur.durMs + 400) onEnded(sessionId)
             }
@@ -539,7 +554,37 @@ object Hub {
         mime = if (url.substringBefore('?').endsWith(".m3u8")) "m3u8" else null)
 
     private fun startOrQueue(item: Item, queueIt: Boolean) {
-        if (queueIt && (current != null || caixinha)) { queue += item; notifyUi() } else load(item, -1)
+        if (queueIt && (current != null || caixinha)) {
+            // pedido de gente entra antes das músicas que o DJ automático escolheu
+            val firstAuto = queue.indexOfFirst { it.auto }
+            if (!item.auto && firstAuto >= 0) queue.add(firstAuto, item) else queue += item
+            notifyUi()
+        } else load(item, -1)
+    }
+
+    // ---------------------------------------------------------------- festa: curtidas e controle do dono
+
+    /** as mais curtidas sobem (o DJ automático fica sempre no fim) */
+    fun likeReorder(g: String) = runOnWorker {
+        inSession(sessionFor(g)) {
+            val sorted = queue.sortedWith(compareBy<Item> { if (it.auto) 1 else 0 }.thenByDescending { it.likes })
+            if (sorted != queue.toList()) { queue.clear(); queue.addAll(sorted) }
+            notifyUi()
+        }
+    }
+
+    /** comandos do dono da festa (pela página, com a senha) */
+    fun partyAction(g: String, a: String, qid: Int) = runOnWorker {
+        inSession(sessionFor(g)) {
+            when (a) {
+                "skip" -> if (queue.isNotEmpty()) load(queue.removeAt(0), -1) else if (current != null) doPause()
+                "toggle" -> if (current != null) { if (playing) doPause() else doPlay() }
+                "remove" -> queue.removeAll { it.qid == qid }
+                "top" -> { val i = queue.indexOfFirst { it.qid == qid }; if (i > 0) queue.add(0, queue.removeAt(i)) }
+                "clear" -> queue.clear()
+            }
+            notifyUi()
+        }
     }
 
     // ---------------------------------------------------------------- fila
@@ -699,7 +744,8 @@ object Hub {
         fadeStarted = false
         active.fadeSession = if (loadingFade) sid else -1
         if (!item.proxy || recents().none { it.url == item.url }) remember(item)
-        try { Library.count(item) } catch (_: Exception) {}
+        if (!item.auto) try { Library.count(item) } catch (_: Exception) {}
+        try { Party.notePlayed(item) } catch (_: Exception) {}
         sendAll(loadMsg(item).apply { if (loadingFade) put("fade", FADE_MS) })
         sendAll(stateMsg())
         notifyUi()

@@ -1094,7 +1094,7 @@ class MainActivity : Activity() {
     private fun renderParty() {
         if (!::partyBox.isInitialized) return
         val url = Party.url()
-        val key = "${Party.on}|$url|${Party.added}|${Party.group}|${Party.style}"
+        val key = "${Party.on}|$url|${Party.added}|${Party.group}|${Party.style}|${Party.autoDj}|${Party.limit}|${Party.pin}"
         if (key == partyKey) return
         partyKey = key
         partyBox.removeAllViews()
@@ -1135,6 +1135,38 @@ class MainActivity : Activity() {
                     .putExtra(Intent.EXTRA_TEXT, "Põe sua música na festa: $url"), "Mandar o link"))
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = d(8) })
             partyBox.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = d(12) })
+
+            // ajustes da festa
+            fun setting(title: String, sub: String, value: String, onTap: () -> Unit) {
+                val r = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    background = Neon.cardBg(this@MainActivity, Color.WHITE, 14, Neon.stroke, 1)
+                    setPadding(d(14), d(10), d(14), d(10)); setOnClickListener { onTap() }
+                }
+                val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                c.addView(t(title, 14f, Neon.white, true)); c.addView(t(sub, 12f, Neon.soft))
+                r.addView(c, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                r.addView(t(value, 15f, Neon.purple, true).apply { setPadding(d(10), 0, 0, 0) })
+                partyBox.addView(r, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = d(8) })
+            }
+            partyBox.addView(t("Ajustes da festa", 13f, Neon.white, true).apply { setPadding(0, d(14), 0, 0) },
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            setting("🎧 DJ automático", "Quando a fila acaba, escolhe a próxima sozinho", if (Party.autoDj) "Ligado" else "Desligado") {
+                Party.autoDj = !Party.autoDj; partyKey = ""; renderParty()
+            }
+            setting("🙋 Músicas por pessoa", "Quantas cada um pode ter na fila ao mesmo tempo", "${Party.limit}") {
+                val opts = arrayOf("1", "2", "3", "5", "10")
+                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                    .setTitle("Músicas por pessoa na fila")
+                    .setItems(opts) { _, i -> Party.limit = opts[i].toInt(); partyKey = ""; renderParty() }
+                    .show()
+            }
+            setting("🔒 Senha do dono", "Na página da festa, toque em \"Dono da festa\" e use essa senha pra pular, pausar e tirar músicas", Party.pin) {
+                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                    .setMessage("Trocar a senha do dono? Quem estava usando a senha antiga vai precisar da nova.")
+                    .setPositiveButton("Trocar") { _, _ -> Party.newPin(); partyKey = ""; renderParty() }
+                    .setNegativeButton("Cancelar", null).show()
+            }
             partyBox.addView(Neon.bigButton(this, "Encerrar a festa", R.drawable.ic_close) { Party.setOn(false) }.apply {
                 background = Neon.cardBg(this@MainActivity, Neon.red, 26, 0, 0)
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = d(12) })

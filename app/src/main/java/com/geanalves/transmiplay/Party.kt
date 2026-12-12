@@ -54,6 +54,112 @@ object Party {
 
     fun url(): String? = Hub.localIp()?.let { "http://$it:${Proto.HTTP_PORT}/festa" }
 
+    // ---------------------------------------------------------------- ajustes da festa
+
+    /** DJ automático: quando a fila acaba, escolhe a próxima sozinho */
+    var autoDj: Boolean
+        get() = prefs().getBoolean("party_auto", true)
+        set(v) { prefs().edit().putBoolean("party_auto", v).apply(); Hub.notifyUi() }
+    /** quantas músicas cada pessoa pode ter na fila ao mesmo tempo */
+    var limit: Int
+        get() = prefs().getInt("party_limit", 3)
+        set(v) { prefs().edit().putInt("party_limit", v.coerceIn(1, 20)).apply(); Hub.notifyUi() }
+    /** senha do dono da festa (pular, tirar, subir música pela página) */
+    val pin: String get() = prefs().getString("party_pin", null) ?: (1000 + java.util.Random().nextInt(9000)).toString().also {
+        prefs().edit().putString("party_pin", it).apply()
+    }
+    fun newPin() { prefs().edit().putString("party_pin", (1000 + java.util.Random().nextInt(9000)).toString()).apply(); Hub.notifyUi() }
+
+    // ---------------------------------------------------------------- quem pediu, repetidas e ranking
+
+    private val who = java.util.WeakHashMap<Hub.Item, String>()          // quem mandou cada música (nome ou celular)
+    private val played = LinkedHashMap<String, Long>()                     // música -> quando tocou
+    private val people = LinkedHashMap<String, Int>()                      // nome -> quantas pediu (na festa de hoje)
+    private val bestLiked = LinkedHashMap<String, Int>()                   // música -> mais curtidas que teve
+    private const val REPEAT_MS = 45 * 60_000L
+
+    private fun keyOf(it: Hub.Item) = if (it.kind == "youtube") "yt:${it.url}" else it.url
+
+    fun notePlayed(item: Hub.Item) = synchronized(played) {
+        played[keyOf(item)] = System.currentTimeMillis()
+        if (played.size > 200) played.remove(played.keys.first())
+    }
+
+    /** confere se pode pôr na fila: limite por pessoa e sem música repetida (null = pode) */
+    private fun guard(item: Hub.Item, id: String, admin: Boolean): String? {
+        val s = Hub.sessionFor(group)
+        val k = keyOf(item)
+        if (s.current?.let { keyOf(it) } == k) return "Essa está tocando agora! 🎶"
+        if (s.queue.any { keyOf(it) == k }) return "Essa já está na fila 😉"
+        if (admin) return null
+        val last = synchronized(played) { played[k] }
+        if (last != null && System.currentTimeMillis() - last < REPEAT_MS) return "Essa tocou agora há pouco. Escolhe outra!"
+        val mine = s.queue.count { q -> synchronized(who) { who[q] } == id }
+        if (mine >= limit) return "Você já tem $mine música${if (mine == 1) "" else "s"} na fila. Espera uma tocar pra pedir outra!"
+        return null
+    }
+
+    private fun idOf(by: String?, ip: String) = by?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: "ip:$ip"
+
+    /** põe o pedido na fila (depois de conferir), guarda quem pediu e conta no ranking */
+    private fun addRequest(item: Hub.Item, by: String?, ip: String, admin: Boolean): String? {
+        guard(item, idOf(by, ip), admin)?.let { return it }
+        synchronized(who) { who[item] = idOf(by, ip) }
+        if (by != null) synchronized(people) { people[by] = (people[by] ?: 0) + 1 }
+        Hub.enqueueIn(group, item)
+        justAdded(item)
+        return null
+    }
+
+    // ---------------------------------------------------------------- DJ automático
+
+    @Volatile private var autoBusy = false
+    @Volatile private var autoFor = -1
+
+    /** a fila vai acabar: escolhe uma música parecida ou das mais tocadas */
+    fun autoNext(cur: Hub.Item) {
+        if (autoBusy || autoFor == cur.qid) return
+        autoBusy = true; autoFor = cur.qid
+        Thread {
+            try {
+                val s = Hub.sessionFor(group)
+                val skip = HashSet<String>().apply {
+                    synchronized(played) { played.filterValues { System.currentTimeMillis() - it < REPEAT_MS }.keys.forEach { add(it) } }
+                    s.queue.forEach { add(keyOf(it)) }; add(keyOf(cur))
+                }
+                var pick: Hub.Item? = null
+                // metade das vezes: das mais tocadas da casa
+                val top = Library.mostPlayed(60).map { it.song }.filter { it.kind == "youtube" && "yt:${it.url}" !in skip }
+                if (top.size >= 5 && Math.random() < 0.5) pick = top.take(15).random().toItem()
+                // senão: parecida com a que está tocando (mesmo cantor)
+                if (pick == null) {
+                    val artist = DjIa.speakable(cur.title).substringBefore(" - ").substringBefore(" | ").trim()
+                        .split(' ').take(4).joinToString(" ")
+                    val found = try { MusicAi.search("$artist música", 10) } catch (_: Exception) { emptyList() }
+                    found.filter { "yt:${it.id}" !in skip && !it.title.equals(cur.title, true) }.take(5).randomOrNull()?.let {
+                        pick = Hub.Item("youtube", it.id, it.title.take(80), durMs = it.durMs, thumb = MusicAi.cover(it.id), by = Hub.AUTO_DJ)
+                    }
+                }
+                if (pick == null && top.isNotEmpty()) pick = top.random().toItem()
+                pick?.let { p ->
+                    val item = if (p.auto) p else p.copy(by = Hub.AUTO_DJ)
+                    if (Hub.sessionFor(group).queue.isEmpty()) Hub.enqueueIn(group, item)
+                }
+            } catch (_: Exception) {
+            } finally { autoBusy = false }
+        }.start()
+    }
+
+    // ---------------------------------------------------------------- ranking da festa (aparece na TV)
+
+    private fun rankJson(): JSONObject {
+        val ppl = synchronized(people) { people.entries.sortedByDescending { it.value }.take(3) }
+        val songs = synchronized(bestLiked) { bestLiked.entries.filter { it.value > 0 }.sortedByDescending { it.value }.take(3) }
+        return JSONObject()
+            .put("people", JSONArray().apply { ppl.forEach { put(JSONObject().put("n", it.key).put("c", it.value)) } })
+            .put("songs", JSONArray().apply { songs.forEach { put(JSONObject().put("t", it.key).put("l", it.value)) } })
+    }
+
     private fun dir() = File(Hub.app.cacheDir, "festa").apply { mkdirs() }
 
     fun fileUri(name: String): Uri? {
@@ -87,7 +193,7 @@ object Party {
     private fun json(out: OutputStream, j: JSONObject, status: String = "200 OK") =
         send(out, status, "application/json; charset=utf-8", j.toString().toByteArray())
 
-    fun handle(out: OutputStream, method: String, path: String, query: String, inp: InputStream, bodyLen: Long) {
+    fun handle(out: OutputStream, method: String, path: String, query: String, inp: InputStream, bodyLen: Long, ip: String = "") {
         if (path == "/festa" || path == "/festa/") {
             val html = Hub.app.assets.open("festa.html").use { it.readBytes() }
             send(out, "200 OK", "text/html; charset=utf-8", html)
@@ -97,9 +203,13 @@ object Party {
         when (path) {
             "/festa/estado" -> {
                 val s = Hub.sessionFor(group)
+                val me = param(query, "v") ?: ""
                 val q = JSONArray()
-                s.queue.forEach { q.put(JSONObject().put("title", it.title).put("by", it.by ?: "").put("thumb", thumbOf(it))) }
-                json(out, JSONObject().put("on", true).put("group", group).put("host", Hub.deviceName())
+                s.queue.forEach {
+                    q.put(JSONObject().put("title", it.title).put("by", it.by ?: "").put("thumb", thumbOf(it))
+                        .put("q", it.qid).put("likes", it.likes).put("liked", me.isNotEmpty() && me in it.voters).put("auto", it.auto))
+                }
+                json(out, JSONObject().put("on", true).put("group", group).put("host", Hub.deviceName()).put("limit", limit)
                     .put("now", s.current?.let { JSONObject().put("title", it.title).put("by", it.by ?: "").put("playing", s.playing).put("thumb", thumbOf(it)) })
                     .put("queue", q))
             }
@@ -110,11 +220,10 @@ object Party {
                 val by = param(body, "n")?.trim()?.take(30)?.ifBlank { null }
                 if (!url.startsWith("http")) { json(out, JSONObject().put("erro", "Cole um link que comece com http"), "400 Bad Request"); return }
                 val yt = Hub.youtubeId(url)
-                val item = if (yt != null) Hub.Item("youtube", yt, Hub.youtubeTitle(yt) ?: "YouTube", by = by)
+                val item = if (yt != null) Hub.Item("youtube", yt, Hub.youtubeTitle(yt) ?: "YouTube", by = by, thumb = MusicAi.cover(yt))
                 else Hub.Item("media", url, Uri.parse(url).lastPathSegment?.take(60) ?: url, by = by,
                     mime = if (url.substringBefore('?').endsWith(".m3u8")) "m3u8" else null)
-                Hub.enqueueIn(group, item)
-                justAdded(item)
+                addRequest(item, by, ip, param(body, "pin") == pin)?.let { e -> json(out, JSONObject().put("erro", e), "409 Conflict"); return }
                 json(out, JSONObject().put("ok", true).put("title", item.title))
             }
             "/festa/ia" -> {
@@ -128,8 +237,7 @@ object Party {
                     val f = MusicAi.byId(id)
                     if (f == null) { json(out, JSONObject().put("erro", "Essa sumiu da lista. Pesquisa de novo."), "404 Not Found"); return }
                     val item = MusicAi.toItem(f, by)
-                    Hub.enqueueIn(group, item)
-                    justAdded(item)
+                    addRequest(item, by, ip, param(body, "pin") == pin)?.let { e -> json(out, JSONObject().put("erro", e), "409 Conflict"); return }
                     json(out, JSONObject().put("ok", true).put("title", f.title).put("canal", f.channel))
                     return
                 }
@@ -152,6 +260,11 @@ object Party {
                     json(out, JSONObject().put("erro", "Só músicas e vídeos (mp3, m4a, mp4...)"), "415 Unsupported Media Type"); return
                 }
                 val by = param(query, "por")?.trim()?.take(30)?.ifBlank { null }
+                val admin = param(query, "pin") == pin
+                val mine = Hub.sessionFor(group).queue.count { q -> synchronized(who) { who[q] } == idOf(by, ip) }
+                if (!admin && mine >= limit) {
+                    json(out, JSONObject().put("erro", "Você já tem $mine músicas na fila. Espera uma tocar pra mandar outra!"), "409 Conflict"); return
+                }
                 val f = File(dir(), "f${System.currentTimeMillis()}.$ext")
                 f.outputStream().use { o ->
                     val buf = ByteArray(64 * 1024)
@@ -165,9 +278,30 @@ object Party {
                 }
                 val title = orig.substringBeforeLast('.').replace('_', ' ').take(60)
                 val item = Hub.Item("media", "file://" + f.absolutePath, title, by = by)
-                Hub.enqueueIn(group, item)
-                justAdded(item)
+                addRequest(item, by, ip, true)?.let { e -> f.delete(); json(out, JSONObject().put("erro", e), "409 Conflict"); return }
                 json(out, JSONObject().put("ok", true).put("title", title))
+            }
+            "/festa/curtir" -> {
+                if (method != "POST") { json(out, JSONObject().put("erro", "use POST"), "405 Method Not Allowed"); return }
+                val body = readBody(inp, bodyLen.coerceAtMost(1024))
+                val qid = param(body, "q")?.toIntOrNull() ?: -1
+                val v = param(body, "v")?.take(40)?.ifBlank { null } ?: "ip:$ip"
+                val item = Hub.sessionFor(group).queue.firstOrNull { it.qid == qid }
+                if (item == null) { json(out, JSONObject().put("erro", "Essa já saiu da fila"), "404 Not Found"); return }
+                val liked = if (v in item.voters) { item.voters.remove(v); false } else { item.voters.add(v); true }
+                synchronized(bestLiked) { val k = DjIa.speakable(item.title); bestLiked[k] = maxOf(bestLiked[k] ?: 0, item.likes) }
+                Hub.likeReorder(group)
+                Thread { Thread.sleep(300); try { pushToTvs() } catch (_: Exception) {} }.start()
+                json(out, JSONObject().put("ok", true).put("liked", liked).put("likes", item.likes))
+            }
+            "/festa/dono" -> {
+                if (method != "POST") { json(out, JSONObject().put("erro", "use POST"), "405 Method Not Allowed"); return }
+                val body = readBody(inp, bodyLen.coerceAtMost(1024))
+                if (param(body, "pin") != pin) { Thread.sleep(800); json(out, JSONObject().put("erro", "Senha errada"), "403 Forbidden"); return }
+                val a = param(body, "a") ?: "check"
+                if (a != "check") Hub.partyAction(group, a, param(body, "q")?.toIntOrNull() ?: -1)
+                Thread { Thread.sleep(400); try { pushToTvs() } catch (_: Exception) {} }.start()
+                json(out, JSONObject().put("ok", true))
             }
             else -> json(out, JSONObject().put("erro", "não achei"), "404 Not Found")
         }
@@ -211,7 +345,7 @@ object Party {
         s.queue.forEachIndexed { i, it ->
             if (it === last) { newIdx = i; newIn = t }
             if (i < 8) items.put(JSONObject().put("title", it.title).put("by", it.by ?: "").put("in", t)
-                .put("thumb", thumbOf(it)))
+                .put("thumb", thumbOf(it)).put("likes", it.likes))
             t += it.durMs.takeIf { d -> d > 0 } ?: GUESS_MS
         }
         val playingNew = last != null && cur === last
@@ -222,7 +356,7 @@ object Party {
         }
         Hub.sendToGroup(g, JSONObject().put("t", "party").put("on", true).put("url", url() ?: "").put("new", news).put("style", style)
             .put("now", cur?.let { JSONObject().put("title", it.title).put("by", it.by ?: "") })
-            .put("items", items).put("count", s.queue.size).put("left", total)
+            .put("items", items).put("count", s.queue.size).put("left", total).put("rank", rankJson())
             // nada tocando (e sem espelhar tela/caixinha): a TV mostra o QR grande no meio
             .put("idle", !Hub.live && (cur == null || (!s.playing && s.endedHandled))))
     }

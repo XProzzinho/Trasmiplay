@@ -78,6 +78,21 @@
   .ai-res b{display:block;font-size:14px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
   .ai-res small{display:block;color:var(--soft);font-size:12px;margin-top:3px}
   .ai-res .add{margin-left:auto;flex:none;width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#9333EA,#3B82F6);color:#fff;display:grid;place-items:center;font-size:20px;font-weight:800}
+  .q li{position:relative}
+  .q .meta{display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap}
+  .like{width:auto;margin:0 0 0 auto;padding:8px 14px;font-size:15px;font-weight:800;border-radius:99px;background:rgba(255,255,255,.07);border:1px solid var(--line);color:#E2E8F0;display:flex;align-items:center;gap:6px;flex:none}
+  .like.on{background:linear-gradient(135deg,#9333EA,#3B82F6);border-color:transparent;color:#fff;box-shadow:0 0 14px rgba(147,51,234,.5)}
+  .tag{font-size:12px;font-weight:700;color:#A5F3FC;background:rgba(34,211,238,.12);border:1px solid rgba(34,211,238,.3);border-radius:99px;padding:2px 9px}
+  .own{display:flex;gap:6px;margin-top:8px}
+  .own button{width:auto;margin:0;padding:7px 12px;font-size:13px;white-space:nowrap;border-radius:99px;background:rgba(255,255,255,.08);border:1px solid var(--line)}
+  .owner{display:none;margin-top:14px;gap:8px}
+  .owner.on{display:flex}
+  .owner button{flex:1;margin:0;padding:12px 6px;font-size:15px;border-radius:16px;background:rgba(255,255,255,.08);border:1px solid var(--line)}
+  .donoLink{display:block;width:auto;margin:22px auto 0;padding:10px 18px;font-size:14px;font-weight:700;background:none;border:1px solid var(--line);color:var(--soft);border-radius:99px}
+  .pinBox{display:none;margin-top:12px;gap:8px}
+  .pinBox.on{display:flex}
+  .pinBox input{flex:1;min-width:0;font-size:20px;letter-spacing:.3em;text-align:center;padding:12px;border-radius:14px;border:1px solid var(--line);background:rgba(15,14,36,.7);color:#fff}
+  .pinBox button{width:auto;margin:0;padding:12px 18px;font-size:16px;border-radius:14px;background:linear-gradient(90deg,#9333EA,#3B82F6)}
   @media(prefers-reduced-motion:reduce){.wave i{animation:none}}
 </style>
 </head>
@@ -111,8 +126,18 @@
       <div class="msg" id="msg"></div>
     </div>
 
+    <div class="owner" id="owner">
+      <button type="button" data-a="toggle" id="ownToggle">⏯ Pausar</button>
+      <button type="button" data-a="skip">⏭ Pular</button>
+      <button type="button" data-a="clear">🗑 Limpar fila</button>
+    </div>
+
     <h2>A seguir (Próximas músicas)</h2>
     <ul class="q" id="queue"></ul>
+
+    <button class="donoLink" id="donoLink" type="button">🔒 Dono da festa</button>
+    <div class="pinBox" id="pinBox"><input id="pin" inputmode="numeric" maxlength="6" placeholder="Senha" autocomplete="off"><button type="button" id="pinGo">Entrar</button></div>
+    <div class="msg" id="pinMsg"></div>
   </div>
   <div class="off" id="off" style="display:none">O modo festa está desligado no celular de quem está transmitindo.</div>
 </main>
@@ -146,8 +171,15 @@
   }
   (function () { var w = $('wave'), h = ''; for (var k = 0; k < 34; k++) { var v = 14 + Math.round(Math.abs(Math.sin(k * 1.7) * 60 + Math.sin(k * .45) * 25)); h += '<i style="height:' + v + '%;animation-delay:' + (k % 7) * .12 + 's"></i>'; } w.innerHTML = h; })();
   var lastNowThumb = null;
+  var vid = ''; try { vid = localStorage.getItem('vid') || ''; if (!vid) { vid = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('vid', vid); } } catch (e) { vid = Math.random().toString(36).slice(2); }
+  var pin = ''; try { pin = localStorage.getItem('pin') || ''; } catch (e) {}
+  var isOwner = false, lastPlaying = false;
+  function post(path, body) {
+    return fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body })
+      .then(function (r) { return r.json(); });
+  }
   function refresh() {
-    fetch('/festa/estado').then(function (r) { return r.json(); }).then(function (j) {
+    fetch('/festa/estado?v=' + encodeURIComponent(vid)).then(function (r) { return r.json(); }).then(function (j) {
       $('app').style.display = j.on ? '' : 'none';
       $('off').style.display = j.on ? 'none' : '';
       if (!j.on) return;
@@ -160,10 +192,14 @@
       $('nowCard').className = 'card now' + (j.now && j.now.playing ? '' : ' paused');
       var th = j.now && j.now.thumb || '';
       if (th !== lastNowThumb) { lastNowThumb = th; $('nowCover').outerHTML = th ? '<img class="cover" id="nowCover" alt="" src="' + esc(th) + '">' : '<div class="cover" id="nowCover">🎵</div>'; }
+      lastPlaying = !!(j.now && j.now.playing);
+      $('ownToggle').textContent = lastPlaying ? '⏸ Pausar' : '▶ Tocar';
       var html = '';
       (j.queue || []).forEach(function (it, i) {
-        html += '<li>' + cover(it.thumb) + '<div style="min-width:0"><div class="t">' + (i + 1) + '. ' + esc(it.title) + '</div>' +
-          (it.by ? '<div class="by">por ' + esc(it.by) + '</div>' : '') + '</div></li>';
+        html += '<li>' + cover(it.thumb) + '<div style="min-width:0;flex:1"><div class="t">' + (i + 1) + '. ' + esc(it.title) + '</div>' +
+          '<div class="meta">' + (it.auto ? '<span class="tag">🎧 DJ automático</span>' : (it.by ? '<span class="by" style="margin:0">por ' + esc(it.by) + '</span>' : '')) + '</div>' +
+          (isOwner ? '<div class="own"><button type="button" data-own="top" data-q="' + it.q + '">⬆ Próxima</button><button type="button" data-own="remove" data-q="' + it.q + '">✕ Tirar</button></div>' : '') +
+          '</div>' + (it.auto ? '' : '<button type="button" class="like' + (it.liked ? ' on' : '') + '" data-like="' + it.q + '">👍 ' + (it.likes || '') + '</button>') + '</li>';
       });
       $('queue').innerHTML = html || '<li class="empty">A fila está vazia. Ponha a primeira!</li>';
     }).catch(function () {});
@@ -178,7 +214,7 @@
   $('add').onclick = function () {
     var u = $('link').value.trim();
     if (!/^https?:\/\//.test(u)) { say('Cole um link que comece com http', false); return; }
-    var body = 'u=' + encodeURIComponent(u) + '&n=' + encodeURIComponent($('name').value);
+    var body = 'u=' + encodeURIComponent(u) + '&n=' + encodeURIComponent($('name').value) + (isOwner ? '&pin=' + encodeURIComponent(pin) : '');
     fetch('/festa/link', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body })
       .then(function (r) { return r.json(); })
       .then(function (j) { if (j.ok) { say('Na fila: ' + j.title, true); $('link').value = ''; refresh(); } else say(j.erro || 'Não deu', false); })
@@ -189,7 +225,7 @@
     var f = this.files[0]; if (!f) return;
     if (f.size > 150 * 1024 * 1024) { say('Arquivo grande demais (máximo 150 MB)', false); return; }
     var x = new XMLHttpRequest();
-    x.open('POST', '/festa/enviar?nome=' + encodeURIComponent(f.name) + '&por=' + encodeURIComponent($('name').value));
+    x.open('POST', '/festa/enviar?nome=' + encodeURIComponent(f.name) + '&por=' + encodeURIComponent($('name').value) + (isOwner ? '&pin=' + encodeURIComponent(pin) : ''));
     var p = $('prog'); p.style.display = 'block'; p.value = 0;
     x.upload.onprogress = function (e) { if (e.lengthComputable) p.value = e.loaded * 100 / e.total; };
     x.onload = function () {
@@ -238,7 +274,7 @@
   function nice(t) { return t.replace(/\s*[\(\[][^\)\]]*[\)\]]/g, '').split(' | ')[0].trim() || t; }
   function aiPost(body) {
     return fetch('/festa/ia', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: body + '&n=' + encodeURIComponent($('name').value) }).then(function (r) { return r.json(); });
+      body: body + '&n=' + encodeURIComponent($('name').value) + (isOwner ? '&pin=' + encodeURIComponent(pin) : '') }).then(function (r) { return r.json(); });
   }
   function aiAsk() {
     var q = $('aiQ').value.trim();
@@ -279,10 +315,46 @@
           refresh();
           setTimeout(function () { var q = $('queue'); if (q && q.scrollIntoView) q.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 300);
         }
-        else aiSpeak(j.erro || 'Não deu pra colocar essa.');
+        else { aiSpeak(j.erro || 'Não deu pra colocar essa.'); $('aiSheet').scrollTop = 0; }
       })
       .catch(function () { $('aiSheet').classList.remove('ai-busy'); aiSpeak('Perdi a conexão com o celular da festa.'); });
   }
+
+  // curtir e controles do dono (na lista)
+  $('queue').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.like) {
+      b.classList.toggle('on');
+      post('/festa/curtir', 'q=' + b.dataset.like + '&v=' + encodeURIComponent(vid)).then(refresh).catch(function () {});
+    } else if (b.dataset.own) {
+      post('/festa/dono', 'pin=' + encodeURIComponent(pin) + '&a=' + b.dataset.own + '&q=' + b.dataset.q).then(function () { setTimeout(refresh, 400); });
+    }
+  });
+  $('owner').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b || !b.dataset.a) return;
+    if (b.dataset.a === 'clear' && !window.confirm('Tirar todas as músicas da fila?')) return;
+    post('/festa/dono', 'pin=' + encodeURIComponent(pin) + '&a=' + b.dataset.a).then(function () { setTimeout(refresh, 500); });
+  });
+  function setOwner(v) {
+    isOwner = v;
+    $('owner').classList.toggle('on', v);
+    $('donoLink').textContent = v ? '🔓 Sair do modo dono' : '🔒 Dono da festa';
+    $('pinBox').classList.remove('on');
+    refresh();
+  }
+  $('donoLink').onclick = function () {
+    if (isOwner) { setOwner(false); try { localStorage.removeItem('pin'); } catch (e) {} pin = ''; $('pinMsg').textContent = ''; return; }
+    $('pinBox').classList.toggle('on'); $('pin').focus();
+  };
+  function tryPin(p, quiet) {
+    post('/festa/dono', 'pin=' + encodeURIComponent(p) + '&a=check').then(function (j) {
+      if (j.ok) { pin = p; try { localStorage.setItem('pin', p); } catch (e) {} setOwner(true); $('pinMsg').className = 'msg ok'; $('pinMsg').textContent = quiet ? '' : 'Modo dono ligado: agora você pode pular, pausar e tirar músicas.'; }
+      else if (!quiet) { $('pinMsg').className = 'msg err'; $('pinMsg').textContent = 'Senha errada. Ela aparece no celular de quem está transmitindo.'; }
+    }).catch(function () {});
+  }
+  $('pinGo').onclick = function () { tryPin($('pin').value.trim(), false); };
+  $('pin').addEventListener('keydown', function (e) { if (e.key === 'Enter') tryPin($('pin').value.trim(), false); });
+  if (pin) tryPin(pin, true);
 
   refresh();
   setInterval(refresh, 3000);
