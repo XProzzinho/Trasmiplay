@@ -1094,7 +1094,7 @@ class MainActivity : Activity() {
     private fun renderParty() {
         if (!::partyBox.isInitialized) return
         val url = Party.url()
-        val key = "${Party.on}|$url|${Party.added}|${Party.group}|${Party.style}|${Party.autoDj}|${Party.limit}|${Party.pin}"
+        val key = "${Party.on}|$url|${Party.added}|${Party.group}|${Party.style}|${Party.autoDj}|${Party.limit}|${Party.pin}|${Hub.tvLock}"
         if (key == partyKey) return
         partyKey = key
         partyBox.removeAllViews()
@@ -1160,6 +1160,10 @@ class MainActivity : Activity() {
                     .setTitle("Músicas por pessoa na fila")
                     .setItems(opts) { _, i -> Party.limit = opts[i].toInt(); partyKey = ""; renderParty() }
                     .show()
+            }
+            setting("📺 Travar as TVs", "Ninguém mexe no Simulplay pelo controle nem pelo toque. Destravar: aqui ou ⬆⬆⬇⬇⬅➡⬅➡ no controle",
+                if (Hub.tvLock) "Travadas" else "Livres") {
+                Hub.setTvLock(!Hub.tvLock); partyKey = ""; renderParty()
             }
             setting("🔒 Senha do dono", "Na página da festa, toque em \"Dono da festa\" e use essa senha pra pular, pausar e tirar músicas", Party.pin) {
                 AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)

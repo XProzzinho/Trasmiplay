@@ -188,7 +188,15 @@ object Hub {
     fun setAutoSync(on: Boolean) { prefs().edit().putBoolean("auto_sync", on).apply(); sendCfgAll() }
     val bootStart: Boolean get() = prefs().getBoolean("boot_start", true)
     fun setBootStart(on: Boolean) { prefs().edit().putBoolean("boot_start", on).apply(); sendCfgAll() }
-    private fun cfgMsg(g: String) = JSONObject().put("t", "cfg").put("quality", quality).put("sync", tvSyncOn(g)).put("boot", bootStart)
+    private fun cfgMsg(g: String) = JSONObject().put("t", "cfg").put("quality", quality).put("sync", tvSyncOn(g)).put("boot", bootStart).put("lock", tvLock)
+
+    /** TVs travadas: ninguém mexe nelas pelo controle nem pelo toque */
+    val tvLock: Boolean get() = prefs().getBoolean("tv_lock", false)
+    fun setTvLock(on: Boolean) {
+        prefs().edit().putBoolean("tv_lock", on).apply()
+        tvs.forEach { it.send(JSONObject().put("t", "lock").put("on", on)) }
+        notifyUi()
+    }
     private fun sendCfgAll() { syncSent.clear(); tvs.forEach { it.send(cfgMsg(it.group)) } }
 
     /** quantos aparelhos tocam juntos nesse grupo (TVs, Chromecast/Smart TV e este celular) */
@@ -449,6 +457,8 @@ object Hub {
                             notifyUi()
                         }
                         "info" -> onInfo(j.optInt("id"), j.optLong("dur"))
+                        // destravaram a TV pelo código secreto do controle
+                        "lockstate" -> { prefs().edit().putBoolean("tv_lock", j.optBoolean("on")).apply(); notifyUi() }
                         "ended" -> onEnded(j.optInt("id"))
                         "error" -> onTvError(this, j)
                         // controle remoto da TV

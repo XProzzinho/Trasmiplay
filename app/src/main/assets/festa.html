@@ -85,9 +85,9 @@
   .tag{font-size:12px;font-weight:700;color:#A5F3FC;background:rgba(34,211,238,.12);border:1px solid rgba(34,211,238,.3);border-radius:99px;padding:2px 9px}
   .own{display:flex;gap:6px;margin-top:8px}
   .own button{width:auto;margin:0;padding:7px 12px;font-size:13px;white-space:nowrap;border-radius:99px;background:rgba(255,255,255,.08);border:1px solid var(--line)}
-  .owner{display:none;margin-top:14px;gap:8px}
+  .owner{display:none;margin-top:14px;gap:8px;flex-wrap:wrap}
   .owner.on{display:flex}
-  .owner button{flex:1;margin:0;padding:12px 6px;font-size:15px;border-radius:16px;background:rgba(255,255,255,.08);border:1px solid var(--line)}
+  .owner button{flex:1 1 40%;margin:0;padding:12px 6px;font-size:15px;border-radius:16px;background:rgba(255,255,255,.08);border:1px solid var(--line)}
   .donoLink{display:block;width:auto;margin:22px auto 0;padding:10px 18px;font-size:14px;font-weight:700;background:none;border:1px solid var(--line);color:var(--soft);border-radius:99px}
   .pinBox{display:none;margin-top:12px;gap:8px}
   .pinBox.on{display:flex}
@@ -129,7 +129,8 @@
     <div class="owner" id="owner">
       <button type="button" data-a="toggle" id="ownToggle">⏯ Pausar</button>
       <button type="button" data-a="skip">⏭ Pular</button>
-      <button type="button" data-a="clear">🗑 Limpar fila</button>
+      <button type="button" data-a="clear">🗑 Limpar</button>
+      <button type="button" data-a="lock" id="ownLock">🔒 Travar TV</button>
     </div>
 
     <h2>A seguir (Próximas músicas)</h2>
@@ -197,6 +198,8 @@
       if (th !== lastNowThumb) { lastNowThumb = th; $('nowCover').outerHTML = th ? '<img class="cover" id="nowCover" alt="" src="' + esc(th) + '">' : '<div class="cover" id="nowCover">🎵</div>'; }
       lastPlaying = !!(j.now && j.now.playing);
       $('ownToggle').textContent = lastPlaying ? '⏸ Pausar' : '▶ Tocar';
+      $('ownLock').dataset.a = j.locked ? 'unlock' : 'lock';
+      $('ownLock').textContent = j.locked ? '🔓 Destravar' : '🔒 Travar TV';
       var html = '';
       (j.queue || []).forEach(function (it, i) {
         html += '<li>' + cover(it.thumb) + '<div style="min-width:0;flex:1"><div class="t">' + (i + 1) + '. ' + esc(it.title) + '</div>' +

@@ -209,7 +209,7 @@ object Party {
                     q.put(JSONObject().put("title", it.title).put("by", it.by ?: "").put("thumb", thumbOf(it))
                         .put("q", it.qid).put("likes", it.likes).put("liked", me.isNotEmpty() && me in it.voters).put("auto", it.auto))
                 }
-                json(out, JSONObject().put("on", true).put("group", group).put("host", Hub.deviceName()).put("limit", limit)
+                json(out, JSONObject().put("on", true).put("group", group).put("host", Hub.deviceName()).put("limit", limit).put("locked", Hub.tvLock)
                     .put("now", s.current?.let { JSONObject().put("title", it.title).put("by", it.by ?: "").put("playing", s.playing).put("thumb", thumbOf(it)) })
                     .put("queue", q))
             }
@@ -299,7 +299,12 @@ object Party {
                 val body = readBody(inp, bodyLen.coerceAtMost(1024))
                 if (param(body, "pin") != pin) { Thread.sleep(800); json(out, JSONObject().put("erro", "Senha errada"), "403 Forbidden"); return }
                 val a = param(body, "a") ?: "check"
-                if (a != "check") Hub.partyAction(group, a, param(body, "q")?.toIntOrNull() ?: -1)
+                when (a) {
+                    "check" -> {}
+                    "lock" -> Hub.setTvLock(true)
+                    "unlock" -> Hub.setTvLock(false)
+                    else -> Hub.partyAction(group, a, param(body, "q")?.toIntOrNull() ?: -1)
+                }
                 Thread { Thread.sleep(400); try { pushToTvs() } catch (_: Exception) {} }.start()
                 json(out, JSONObject().put("ok", true))
             }
