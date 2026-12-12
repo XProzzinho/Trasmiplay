@@ -177,7 +177,7 @@ object Hub {
     fun setAutoSync(on: Boolean) { prefs().edit().putBoolean("auto_sync", on).apply(); sendCfgAll() }
     val bootStart: Boolean get() = prefs().getBoolean("boot_start", true)
     fun setBootStart(on: Boolean) { prefs().edit().putBoolean("boot_start", on).apply(); sendCfgAll() }
-    private fun cfgMsg(g: String) = JSONObject().put("t", "cfg").put("quality", quality).put("sync", syncOn(g)).put("boot", bootStart)
+    private fun cfgMsg(g: String) = JSONObject().put("t", "cfg").put("quality", quality).put("sync", tvSyncOn(g)).put("boot", bootStart)
     private fun sendCfgAll() { syncSent.clear(); tvs.forEach { it.send(cfgMsg(it.group)) } }
 
     /** quantos aparelhos tocam juntos nesse grupo (TVs, Chromecast/Smart TV e este celular) */
@@ -186,10 +186,16 @@ object Hub {
 
     /** com um aparelho só não tem com quem sincronizar: a correção fica desligada (toca liso) */
     fun syncOn(g: String = active.group) = autoSync && playersIn(g) >= 2
+    /**
+     * correção nas TVs: só quando tem 2 ou mais TVs. O "Este celular" não conta: ele mesmo se acerta
+     * no relógio, e a TV sozinha toca liso (corrigir a TV por causa do celular deixava travando).
+     */
+    fun tvSyncOn(g: String = active.group) = autoSync &&
+        (tvs.count { it.enabled && it.group == g } + Cast.devices.count { it.enabled && it.group == g }) >= 2
     private val syncSent = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     private fun checkSync() {
         for (g in groups) {
-            val on = syncOn(g)
+            val on = tvSyncOn(g)
             if (syncSent[g] != on) { syncSent[g] = on; tvs.forEach { if (it.group == g) it.send(cfgMsg(g)) } }
         }
     }
