@@ -98,9 +98,9 @@ object Party {
             "/festa/estado" -> {
                 val s = Hub.sessionFor(group)
                 val q = JSONArray()
-                s.queue.forEach { q.put(JSONObject().put("title", it.title).put("by", it.by ?: "")) }
+                s.queue.forEach { q.put(JSONObject().put("title", it.title).put("by", it.by ?: "").put("thumb", thumbOf(it))) }
                 json(out, JSONObject().put("on", true).put("group", group).put("host", Hub.deviceName())
-                    .put("now", s.current?.let { JSONObject().put("title", it.title).put("by", it.by ?: "").put("playing", s.playing) })
+                    .put("now", s.current?.let { JSONObject().put("title", it.title).put("by", it.by ?: "").put("playing", s.playing).put("thumb", thumbOf(it)) })
                     .put("queue", q))
             }
             "/festa/link" -> {
@@ -187,6 +187,10 @@ object Party {
     }
 
     /** manda pras TVs da festa a fila com quem pediu e quando cada uma toca */
+    /** capa da música (YouTube); vazio se não tiver */
+    private fun thumbOf(it: Hub.Item): String =
+        (it.thumb ?: if (it.kind == "youtube") "https://i.ytimg.com/vi/${it.url}/mqdefault.jpg" else "").replace("hqdefault", "mqdefault")
+
     fun pushToTvs() {
         if (!on) {
             if (sentOn) { sentOn = false; Hub.sendToAll(JSONObject().put("t", "party").put("on", false)) }
@@ -207,7 +211,7 @@ object Party {
         s.queue.forEachIndexed { i, it ->
             if (it === last) { newIdx = i; newIn = t }
             if (i < 8) items.put(JSONObject().put("title", it.title).put("by", it.by ?: "").put("in", t)
-                .put("thumb", it.thumb ?: if (it.kind == "youtube") "https://i.ytimg.com/vi/${it.url}/mqdefault.jpg" else ""))
+                .put("thumb", thumbOf(it)))
             t += it.durMs.takeIf { d -> d > 0 } ?: GUESS_MS
         }
         val playingNew = last != null && cur === last
