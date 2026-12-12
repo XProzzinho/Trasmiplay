@@ -26,9 +26,9 @@ import kotlin.concurrent.thread
 import kotlin.math.abs
 
 /**
- * TVs sem o Simul TV: Chromecast (e TVs com Chromecast embutido) e Smart TVs com DLNA
+ * TVs sem o BeatTV: Chromecast (e TVs com Chromecast embutido) e Smart TVs com DLNA
  * (Samsung, LG, Sony, Philips, TCL...). Elas seguem o grupo delas o melhor possível:
- * a sincronia não é tão perfeita quanto nas TVs com Simul TV.
+ * a sincronia não é tão perfeita quanto nas TVs com BeatTV.
  */
 object Cast {
     val devices = CopyOnWriteArrayList<Device>()
@@ -92,7 +92,7 @@ object Cast {
         }
         if (cur.kind == "youtube") {
             if (d.loaded != -1) { d.loaded = -1; d.stop() }
-            d.status = "YouTube só toca nas TVs com Simul TV"
+            d.status = "YouTube só toca nas TVs com BeatTV"
             return
         }
         val want = s.playing && Hub.now() >= s.baseAt

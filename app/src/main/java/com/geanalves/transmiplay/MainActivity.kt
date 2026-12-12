@@ -523,7 +523,7 @@ class MainActivity : Activity() {
         Hub.groupTvs().forEach { if (!it.enabled) it.setOn(true) }
         when {
             Hub.groupTvs().isEmpty() && Cast.devices.none { it.enabled && it.group == Hub.active.group } ->
-                toast("Nenhuma TV nesse grupo. Abra o Simul TV na TV, no mesmo Wi-Fi.")
+                toast("Nenhuma TV nesse grupo. Abra o BeatTV na TV, no mesmo Wi-Fi.")
             Hub.current != null || Hub.live -> selectTab(2)
             source == 0 && linkInput.text.startsWith("http") -> { Hub.playLink(linkInput.text.toString().trim()); selectTab(2) }
             source == 1 && Hub.tracks.isNotEmpty() -> { Hub.playTrack(0); selectTab(2) }
@@ -710,7 +710,7 @@ class MainActivity : Activity() {
         c.addView(section("Transmissão"))
         val prefs = getSharedPreferences("transmiplay", MODE_PRIVATE)
         c.addView(toggleRow("Sincronização Automática", "Mantém todos no mesmo ponto. Com uma TV só fica desligada sozinha (toca liso)", Hub.autoSync) { Hub.setAutoSync(it) })
-        c.addView(toggleRow("Abrir o Simul TV quando a TV ligar", "A TV já fica pronta pra receber (algumas TVs não deixam)",
+        c.addView(toggleRow("Abrir o BeatTV quando a TV ligar", "A TV já fica pronta pra receber (algumas TVs não deixam)",
             Hub.bootStart) { Hub.setBootStart(it) })
 
         c.addView(section("Atualizações"))
@@ -733,12 +733,12 @@ class MainActivity : Activity() {
         more.addView(linkRow(R.drawable.ic_info, "Sobre o Transmiplay", null, card = false) {
             info("Sobre o Transmiplay",
                 "Versão ${versionName()}\n\nManda vídeos, músicas, sites e o som do celular para várias TVs ao mesmo tempo, " +
-                    "tudo sincronizado. Nas TVs, use o app Simul TV.\n\nFeito por Geanderson Alves.")
+                    "tudo sincronizado. Nas TVs, use o app BeatTV.\n\nFeito por Geanderson Alves.")
         })
         more.addView(divider())
         more.addView(linkRow(R.drawable.ic_help, "Ajuda e Suporte", null, card = false) {
             info("Ajuda",
-                "• Abra o Simul TV em cada TV, no mesmo Wi-Fi do celular.\n" +
+                "• Abra o BeatTV em cada TV, no mesmo Wi-Fi do celular.\n" +
                     "• As TVs aparecem sozinhas em Início → Televisões encontradas.\n" +
                     "• Se uma TV ficar adiantada ou atrasada, use Ajustar atraso das TVs.\n" +
                     "• Os botões de volume do celular mudam o volume das TVs enquanto transmite. O volume e o nome de cada TV ficam no ícone de caixa de som dela.\n" +
@@ -814,8 +814,8 @@ class MainActivity : Activity() {
         tvList.removeAllViews()
         val gTvs = Hub.groupTvs()
         if (gTvs.isEmpty()) {
-            tvList.addView(t(if (Hub.tvs.isEmpty()) "Nenhuma TV ainda. Abra o Simul TV na TV, no mesmo Wi-Fi."
-                else "Nenhuma TV com Simul TV nesse grupo. Segure o dedo numa TV pra mudar ela de grupo.", 14f, Neon.soft).apply {
+            tvList.addView(t(if (Hub.tvs.isEmpty()) "Nenhuma TV ainda. Abra o BeatTV na TV, no mesmo Wi-Fi."
+                else "Nenhuma TV com BeatTV nesse grupo. Segure o dedo numa TV pra mudar ela de grupo.", 14f, Neon.soft).apply {
                 background = Neon.cardBg(this@MainActivity); setPadding(d(14), d(16), d(14), d(16))
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = d(8) })
         }
@@ -1135,7 +1135,7 @@ class MainActivity : Activity() {
         val ssid = p.optString("wifi_ssid")
         setting("📶 Wi-Fi da festa", "Mostra na TV um QR que conecta o celular dos convidados direto no Wi-Fi",
             ssid.ifBlank { "Configurar" }) { wifiDialog(ssid) }
-        setting("📺 Travar as TVs", "Ninguém mexe no Simul TV pelo controle nem pelo toque. Destravar: aqui ou ⬆⬆⬇⬇⬅➡⬅➡ no controle",
+        setting("📺 Travar as TVs", "Ninguém mexe no BeatTV pelo controle nem pelo toque. Destravar: aqui ou ⬆⬆⬇⬇⬅➡⬅➡ no controle",
             if (Hub.tvLock) "Travadas" else "Livres") { Hub.setTvLock(!Hub.tvLock); partyKey = ""; renderParty() }
         setting("🔒 Senha do dono", "Na página da festa, toque em \"Dono da festa\" e use essa senha pra pular, pausar e tirar músicas",
             p.optString("pin")) {
@@ -1256,7 +1256,7 @@ class MainActivity : Activity() {
                     .setItems(opts) { _, i -> Party.limit = opts[i].toInt(); partyKey = ""; renderParty() }
                     .show()
             }
-            setting("📺 Travar as TVs", "Ninguém mexe no Simul TV pelo controle nem pelo toque. Destravar: aqui ou ⬆⬆⬇⬇⬅➡⬅➡ no controle",
+            setting("📺 Travar as TVs", "Ninguém mexe no BeatTV pelo controle nem pelo toque. Destravar: aqui ou ⬆⬆⬇⬇⬅➡⬅➡ no controle",
                 if (Hub.tvLock) "Travadas" else "Livres") {
                 Hub.setTvLock(!Hub.tvLock); partyKey = ""; renderParty()
             }
@@ -1598,7 +1598,7 @@ class MainActivity : Activity() {
     private fun pickSpeakerTv() {
         val list = Hub.tvs.toList()
         when (list.size) {
-            0 -> toast("Nenhuma TV conectada. Abra o Simul TV na TV.")
+            0 -> toast("Nenhuma TV conectada. Abra o BeatTV na TV.")
             1 -> openSpeaker(list[0])
             else -> AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                 .setTitle("Qual TV?")
@@ -1618,7 +1618,7 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
             return
         }
-        if (Hub.tvs.isEmpty()) { toast("Nenhuma TV conectada. Abra o Simul TV nas TVs."); return }
+        if (Hub.tvs.isEmpty()) { toast("Nenhuma TV conectada. Abra o BeatTV nas TVs."); return }
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(20), d(6), d(20), d(10)) }
         micBody = body
         renderMic()

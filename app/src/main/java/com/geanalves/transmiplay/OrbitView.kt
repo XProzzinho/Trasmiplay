@@ -177,7 +177,7 @@ class OrbitView(ctx: Context) : View(ctx) {
         }
         if (n == 0) {
             txt.textSize = 13 * sp; txt.color = Neon.soft
-            c.drawText("Abra o Simul TV nas TVs", cx, cy - orbitR + 6 * dp, txt)
+            c.drawText("Abra o BeatTV nas TVs", cx, cy - orbitR + 6 * dp, txt)
         }
 
         if (playing || dragging) postInvalidateOnAnimation()

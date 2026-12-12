@@ -1,6 +1,6 @@
 package com.geanalves.transmiplay
 
-/** Portas e constantes combinadas com o Simul TV (TV). */
+/** Portas e constantes combinadas com o BeatTV (TV). */
 object Proto {
     const val DISCOVERY_PORT = 47800   // UDP: o celular avisa "estou aqui" no Wi-Fi
     const val CONTROL_PORT = 47801     // TCP: comandos (tocar, pausar, relógio...)

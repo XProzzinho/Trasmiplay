@@ -16,7 +16,7 @@ object Party {
     private const val MAX_UPLOAD = 150L * 1024 * 1024
     private fun prefs() = Hub.app.getSharedPreferences("transmiplay", Context.MODE_PRIVATE)
 
-    // festa ligada por padrão: o QR já aparece na tela inicial do Simul TV
+    // festa ligada por padrão: o QR já aparece na tela inicial do BeatTV
     // ("party_on2": quem tinha encerrado a festa numa versão antiga volta com ela ligada)
     val on: Boolean get() = prefs().getBoolean("party_on2", true) && Hub.centralTv() == null
 

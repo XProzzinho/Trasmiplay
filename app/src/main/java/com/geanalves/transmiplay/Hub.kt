@@ -389,7 +389,7 @@ object Hub {
             send(JSONObject().put("t", "beep").put("at", at).put("freq", freq).put("ms", 120))
         @Volatile var enabled: Boolean = true
         @Volatile var group: String = "Principal"
-        /** TV que é a central da festa (Simul TV novo): ela cuida da fila sozinha */
+        /** TV que é a central da festa (BeatTV novo): ela cuida da fila sozinha */
         @Volatile var central = false
         /** festa da TV: link do QR, senha e ajustes (o que a TV contou) */
         @Volatile var party: JSONObject? = null
