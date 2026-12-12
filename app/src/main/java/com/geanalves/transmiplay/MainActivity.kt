@@ -1138,6 +1138,9 @@ class MainActivity : Activity() {
                 .setItems(opts) { _, i -> Party.tvCfg(JSONObject().put("limit", opts[i].toInt())) }
                 .show()
         }
+        val ssid = p.optString("wifi_ssid")
+        setting("📶 Wi-Fi da festa", "Mostra na TV um QR que conecta o celular dos convidados direto no Wi-Fi",
+            ssid.ifBlank { "Configurar" }) { wifiDialog(ssid) }
         setting("📺 Travar as TVs", "Ninguém mexe no Simul TV pelo controle nem pelo toque. Destravar: aqui ou ⬆⬆⬇⬇⬅➡⬅➡ no controle",
             if (Hub.tvLock) "Travadas" else "Livres") { Hub.setTvLock(!Hub.tvLock); partyKey = ""; renderParty() }
         setting("🔒 Senha do dono", "Na página da festa, toque em \"Dono da festa\" e use essa senha pra pular, pausar e tirar músicas",
@@ -1147,6 +1150,36 @@ class MainActivity : Activity() {
                 .setPositiveButton("Trocar") { _, _ -> Party.tvCfg(JSONObject().put("newPin", true)) }
                 .setNegativeButton("Cancelar", null).show()
         }
+    }
+
+    /** nome e senha do Wi-Fi pro QR da TV (o Android não deixa apps lerem a senha salva) */
+    private fun wifiDialog(current: String) {
+        val now = try {
+            @Suppress("DEPRECATION")
+            (applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager).connectionInfo?.ssid
+                ?.trim('"')?.takeIf { it.isNotBlank() && it != "<unknown ssid>" }
+        } catch (_: Exception) { null }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(20), d(4), d(20), 0) }
+        box.addView(t("Nome da rede", 13f, Neon.soft))
+        val name = EditText(this).apply { setText(current.ifBlank { now ?: "" }); isSingleLine = true; hint = "Ex.: Casa do Gean" }
+        box.addView(name)
+        box.addView(t("Senha", 13f, Neon.soft).apply { setPadding(0, d(10), 0, 0) })
+        val pass = EditText(this).apply {
+            isSingleLine = true; hint = "Deixe vazio se a rede não tiver senha"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        }
+        box.addView(pass)
+        box.addView(t("Quem ler o QR na TV entra nesse Wi-Fi. Use a rede de convidados se tiver uma.", 12f, Neon.soft).apply { setPadding(0, d(10), 0, 0) })
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+            .setTitle("📶 Wi-Fi da festa")
+            .setView(box)
+            .setPositiveButton("Salvar") { _, _ ->
+                Party.tvCfg(JSONObject().put("wifi_ssid", name.text.toString().trim()).put("wifi_pass", pass.text.toString()))
+                toast("Wi-Fi mandado pra TV")
+            }
+            .setNeutralButton("Tirar da TV") { _, _ -> Party.tvCfg(JSONObject().put("wifi_ssid", "").put("wifi_pass", "")) }
+            .setNegativeButton("Cancelar", null)
+            .show()
     }
 
     private fun renderParty() {
