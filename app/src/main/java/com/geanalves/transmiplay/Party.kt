@@ -16,7 +16,9 @@ object Party {
     private const val MAX_UPLOAD = 150L * 1024 * 1024
     private fun prefs() = Hub.app.getSharedPreferences("transmiplay", Context.MODE_PRIVATE)
 
-    val on: Boolean get() = prefs().getBoolean("party_on", true) // festa ligada por padrão: o QR já aparece na TV
+    // festa ligada por padrão: o QR já aparece na tela inicial do Simul TV
+    // ("party_on2": quem tinha encerrado a festa numa versão antiga volta com ela ligada)
+    val on: Boolean get() = prefs().getBoolean("party_on2", true)
     /** grupo de TVs que recebe as músicas da festa */
     val group: String get() = prefs().getString("party_group", null)?.takeIf { it in Hub.groups } ?: Hub.active.group
     @Volatile var added = 0; private set
@@ -47,7 +49,7 @@ object Party {
     }
 
     fun setOn(v: Boolean) {
-        prefs().edit().putBoolean("party_on", v).putString("party_group", Hub.active.group).apply()
+        prefs().edit().putBoolean("party_on2", v).putString("party_group", Hub.active.group).apply()
         if (!v) dir().listFiles()?.forEach { f -> if (Hub.allSessions().none { it.current?.url?.endsWith(f.name) == true }) f.delete() }
         Hub.notifyUi()
     }
