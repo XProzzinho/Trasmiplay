@@ -118,7 +118,7 @@ object PhoneSpeaker : Hub.Syncable {
         if (player?.isPlaying == true && fadeStartAt == 0L) fadeStartAt = now
         val t = if (fadeStartAt > 0) ((now - fadeStartAt).toFloat() / Hub.FADE_MS).coerceIn(0f, 1f) else 0f
         old.volume = 1f - t
-        player?.volume = t
+        player?.volume = t * t
         if (t >= 1f || now - fadeSince > Hub.FADE_MS + 25_000) endFade()
     }
 

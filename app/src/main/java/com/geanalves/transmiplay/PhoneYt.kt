@@ -25,7 +25,8 @@ object PhoneYt {
     private var webAlt: BackgroundWebView? = null   // segundo player: a música antiga toca nele enquanto abaixa
     private var fadeOld: BackgroundWebView? = null
     private var fadeSince = 0L
-    private var fadeStartAt = 0L   // quando a nova começou a tocar de verdade
+    private var fadeStartAt = 0L
+    private var lastNewSent = 0L   // quando a nova começou a tocar de verdade
     private var lastOldVol = -1
     private var lastNewVol = -1
     private var loadedSession = -1
@@ -185,9 +186,11 @@ object PhoneYt {
         // só começa a misturar quando a nova já está tocando (senão fica um silêncio)
         if (state == 1 && fadeStartAt == 0L) fadeStartAt = now
         val t = if (fadeStartAt > 0) ((now - fadeStartAt).toFloat() / Hub.FADE_MS).coerceIn(0f, 1f) else 0f
-        val o = ((1f - t) * 100).toInt(); val n = (t * 100).toInt()
+        // a nova começa bem baixinho e vai subindo devagar (curva pro ouvido)
+        val o = ((1f - t) * 100).toInt(); val n = (t * t * 100).toInt()
         if (o != lastOldVol) { lastOldVol = o; old.evaluateJavascript("volume($o, false)", null) }
-        if (n != lastNewVol) { lastNewVol = n; js("volume($n, false)") }
+        // reenvia de tempo em tempo: o YouTube às vezes volta o volume cheio sozinho quando começa
+        if (n != lastNewVol || now - lastNewSent > 300) { lastNewVol = n; lastNewSent = now; js("volume($n, false)") }
         if (t >= 1f || now - fadeSince > Hub.FADE_MS + 25_000) endFade()
     }
 

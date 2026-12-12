@@ -58,6 +58,8 @@
         },
         onStateChange: function (e) {
           if (priming && e.data === 1) { finishPrime(); return; }
+          // o YouTube às vezes volta o volume salvo quando começa a tocar: põe o nosso de novo
+          if (e.data === 1) { applyVol(); setTimeout(applyVol, 150); setTimeout(applyVol, 500); }
           report();
         },
         onError: function (e) { Android.onError(String(e.data)); }
