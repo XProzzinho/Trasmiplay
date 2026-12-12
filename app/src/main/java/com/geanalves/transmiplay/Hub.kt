@@ -468,6 +468,16 @@ object Hub {
                         "info" -> onInfo(j.optInt("id"), j.optLong("dur"))
                         // destravaram a TV pelo código secreto do controle
                         "tvparty" -> { party = j; notifyUi() }
+                        // a TV não achou a música: o celular procura e devolve
+                        "search" -> {
+                            val me = this
+                            thread(isDaemon = true) {
+                                val list = try { MusicAi.findAll(j.optString("q")) } catch (_: Exception) { emptyList() }
+                                val arr = org.json.JSONArray()
+                                list.forEach { f -> arr.put(JSONObject().put("id", f.id).put("title", f.title).put("canal", f.channel).put("dur", f.durMs)) }
+                                me.send(JSONObject().put("t", "searchres").put("rid", j.optInt("rid")).put("list", arr))
+                            }
+                        }
                         "lockstate" -> { prefs().edit().putBoolean("tv_lock", j.optBoolean("on")).apply(); notifyUi() }
                         "ended" -> onEnded(j.optInt("id"))
                         "error" -> onTvError(this, j)
