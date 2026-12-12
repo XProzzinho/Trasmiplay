@@ -92,8 +92,6 @@ class ScreensTest {
         shot(dv, "5_caixa_de_som")
         dialog.dismiss()
 
-        val b = Robolectric.buildActivity(BrowserActivity::class.java).setup().get()
-        idle(500); shot(b.window.decorView.rootView, "4_navegador")
         tvs.forEach { it.close() }
     }
 }

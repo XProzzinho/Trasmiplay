@@ -41,7 +41,7 @@ import java.net.URL
 import kotlin.concurrent.thread
 
 /**
- * Tela principal do Transmiplay no visual roxo: Início, Navegador, Controle e Configurações.
+ * Tela principal do Transmiplay no visual roxo: Início, Controle e Configurações.
  */
 class MainActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
@@ -277,6 +277,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 setOnClickListener { selectTab(i) }
+                if (i == 1) visibility = View.GONE // o navegador saiu do app
             }
             val iv = Neon.icon(this, ic, Neon.soft, 2)
             val tv = t(label, 11f, Neon.soft).apply { gravity = Gravity.CENTER; maxLines = 1 }
@@ -294,10 +295,7 @@ class MainActivity : Activity() {
     }
 
     private fun selectTab(i: Int) {
-        if (i == 1) {
-            startActivity(Intent(this, BrowserActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
-            return
-        }
+        if (i == 1) { selectTab(0); return } // o navegador saiu do app
         tab = i
         pages.forEachIndexed { k, v -> v.visibility = if (k == i) View.VISIBLE else View.GONE }
         navItems.forEachIndexed { k, (iv, tv) ->
@@ -351,19 +349,18 @@ class MainActivity : Activity() {
         // o que transmitir
         c.addView(section("O que transmitir?"))
         val defs = listOf(
-            Triple(R.drawable.ic_globe, "Sites e\nfilmes", -10),
+            Triple(R.drawable.ic_star, "Modo\nfesta", 4),
             Triple(R.drawable.ic_folder, "Vídeos do\ncelular", 1),
             Triple(R.drawable.ic_link, "Link\n(YouTube...)", 0),
             Triple(R.drawable.ic_speaker, "Som do\ncelular", 2),
             Triple(R.drawable.ic_cast, "Espelhar\na tela", 3),
-            Triple(R.drawable.ic_star, "Modo\nfesta", 4),
         )
         val cards = mutableListOf<LinearLayout>()
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         for (rowI in 0..2) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             for (colI in 0..1) {
-                val (ic, label, key) = defs[rowI * 2 + colI]
+                val (ic, label, key) = defs.getOrNull(rowI * 2 + colI) ?: continue
                 val card = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
@@ -374,8 +371,9 @@ class MainActivity : Activity() {
                 }
                 card.addView(Neon.icon(this, ic, Neon.lilac, 2), LinearLayout.LayoutParams(d(40), d(40)))
                 card.addView(t(label, 15f, Neon.white, true).apply { gravity = Gravity.CENTER; setPadding(0, d(8), 0, 0) })
+                val alone = colI == 0 && rowI * 2 + 1 >= defs.size
                 row.addView(card, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
-                    if (colI == 0) marginEnd = d(6) else marginStart = d(6)
+                    if (alone) Unit else if (colI == 0) marginEnd = d(6) else marginStart = d(6)
                     bottomMargin = d(12)
                 })
                 cards += card
@@ -532,7 +530,7 @@ class MainActivity : Activity() {
             source == 1 -> pickMedia()
             source == 2 -> toggleCaixinha()
             source == 3 -> toggleMirror()
-            else -> selectTab(1)
+            else -> if (source != 4) selectSource(4)
         }
     }
 
@@ -548,10 +546,10 @@ class MainActivity : Activity() {
         ctrlEmpty = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         ctrlEmpty.addView(ImageView(this).apply { setImageResource(R.drawable.logo); alpha = 0.9f }, LinearLayout.LayoutParams(d(120), d(120)).apply { topMargin = d(40) })
         ctrlEmpty.addView(t("Nada transmitindo agora", 20f, Neon.white, true).apply { gravity = Gravity.CENTER; setPadding(0, d(20), 0, d(6)) }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        ctrlEmpty.addView(t("Escolha um site, um vídeo do celular, um link ou o som do celular na aba Início.", 14f, Neon.soft).apply {
+        ctrlEmpty.addView(t("Escolha o modo festa, um vídeo do celular, um link ou o som do celular na aba Início.", 14f, Neon.soft).apply {
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        ctrlEmpty.addView(Neon.bigButton(this, "Abrir o navegador", R.drawable.ic_globe) { selectTab(1) },
+        ctrlEmpty.addView(Neon.bigButton(this, "Ir para o Início", R.drawable.ic_home) { selectTab(0) },
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = d(24) })
         c.addView(ctrlEmpty, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
@@ -714,10 +712,6 @@ class MainActivity : Activity() {
         c.addView(toggleRow("Sincronização Automática", "Mantém todos no mesmo ponto. Com uma TV só fica desligada sozinha (toca liso)", Hub.autoSync) { Hub.setAutoSync(it) })
         c.addView(toggleRow("Abrir o Simul TV quando a TV ligar", "A TV já fica pronta pra receber (algumas TVs não deixam)",
             Hub.bootStart) { Hub.setBootStart(it) })
-        c.addView(toggleRow("Bloquear propagandas", "No navegador, bloqueia anúncios conhecidos",
-            WebStore.getFlag(this, "block_ads", true)) { WebStore.setFlag(this, "block_ads", it) })
-        c.addView(toggleRow("Bloquear pop-ups", "Impede sites de abrir janelas sozinhos",
-            WebStore.getFlag(this, "block_popups", true)) { WebStore.setFlag(this, "block_popups", it) })
 
         c.addView(section("Atualizações"))
         c.addView(toggleRow("Atualizar sozinho", "Baixa a versão nova assim que sair", autoUpdate()) {
@@ -1737,7 +1731,6 @@ class MainActivity : Activity() {
 
     private fun showMenu(anchor: View) {
         val pm = android.widget.PopupMenu(this, anchor)
-        pm.menu.add(0, 1, 0, "Navegador (sites e filmes)")
         pm.menu.add(0, 2, 0, "Vídeos e músicas do celular")
         pm.menu.add(0, 3, 0, "Link direto")
         pm.menu.add(0, 4, 0, "Som do celular (caixinha)")
