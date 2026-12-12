@@ -94,6 +94,8 @@ class MainActivity : Activity() {
     private lateinit var syncCard: TextView
     private lateinit var queueBox: LinearLayout
     private lateinit var recentBox: LinearLayout
+    private lateinit var libraryBox: LinearLayout
+    private var libraryKey = ""
     private var dragging = false
     private var thumbUrl: String? = null
     private var speakerDlg: SpeakerDialog? = null
@@ -446,6 +448,10 @@ class MainActivity : Activity() {
         partyBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         partyPanel.addView(partyBox)
         c.addView(partyPanel)
+
+        // playlists e mais tocadas
+        libraryBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        c.addView(libraryBox)
 
         // continuar assistindo
         recentBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -904,6 +910,7 @@ class MainActivity : Activity() {
         nextBtn.visibility = if (hasList) View.VISIBLE else View.GONE
         renderQueue()
         renderRecents()
+        renderLibrary()
 
         if (::versionText.isInitialized) versionText.text = "Você está na versão ${versionName()}"
         Hub.lastError?.let { toast(it); Hub.lastError = null }
@@ -1168,8 +1175,154 @@ class MainActivity : Activity() {
         q.forEachIndexed { i, it ->
             val sub = (if (it.by != null) "pedido por ${it.by} · " else "") +
                 when { it.kind == "youtube" -> "YouTube"; it.url.startsWith("file:") -> "Música da festa"; it.mime != null -> it.mime.uppercase(); else -> "Link" }
-            queueBox.addView(miniRow("${i + 1}. ${it.title}", sub, R.drawable.ic_play, { Hub.playQueued(i) }, { Hub.removeQueued(i) }))
+            val qItem = it
+            queueBox.addView(miniRow("${i + 1}. ${it.title}", sub, R.drawable.ic_play, { Hub.playQueued(i) }, { Hub.removeQueued(i) }).apply {
+                setOnLongClickListener {
+                    val song = Library.Song.from(qItem)
+                    if (song != null) pickPlaylist(song) else toast("Esse não dá pra salvar na playlist")
+                    true
+                }
+            })
         }
+    }
+
+    // ================================================================== PLAYLISTS
+
+    private fun renderLibrary() {
+        if (!::libraryBox.isInitialized) return
+        val lists = Library.playlists()
+        val top = Library.mostPlayed()
+        val cur = Hub.current?.let { Library.Song.from(it) }
+        val key = lists.joinToString { it.name + it.songs.size } + "|" + top.size + "|" + (cur?.key ?: "")
+        if (key == libraryKey) return
+        libraryKey = key
+        libraryBox.removeAllViews()
+        libraryBox.addView(section("Playlists", t("+ Nova", 14f, Neon.purple, true).apply {
+            setPadding(d(8), d(6), d(4), d(6)); setOnClickListener { newPlaylist(null) }
+        }))
+        libraryBox.addView(miniRow("🔥 Mais tocadas",
+            if (top.isEmpty()) "As músicas que mais tocarem aparecem aqui" else "${top.size} músicas · a primeira tocou ${top.first().times}x",
+            R.drawable.ic_history, { showPlaylist(null) }, null))
+        for (p in lists) {
+            libraryBox.addView(miniRow("🎵 ${p.name}", "${p.songs.size} música" + (if (p.songs.size == 1) "" else "s"),
+                R.drawable.ic_bars, { showPlaylist(p.name) }, null).apply {
+                setOnLongClickListener { playlistOptions(p.name); true }
+            })
+        }
+        if (cur != null) libraryBox.addView(miniRow("♡ Salvar a que está tocando", cur.title, R.drawable.ic_play, { pickPlaylist(cur) }, null))
+    }
+
+    /** escolhe em qual playlist salvar a música (ou cria uma nova) */
+    private fun pickPlaylist(song: Library.Song) {
+        val lists = Library.playlists()
+        val names = lists.map { "🎵 ${it.name}" } + "➕ Nova playlist…"
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+            .setTitle("Salvar “${DjIa.speakable(song.title)}” em…")
+            .setItems(names.toTypedArray()) { _, i ->
+                if (i == lists.size) newPlaylist(song)
+                else toast(if (Library.add(lists[i].name, song)) "Salva em ${lists[i].name}" else "Já estava em ${lists[i].name}")
+                libraryKey = ""; renderLibrary()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun askName(title: String, initial: String, ok: (String) -> Unit) {
+        val input = EditText(this).apply {
+            setText(initial); hint = "Ex.: Sertanejo, Festa, Pra dormir"; isSingleLine = true
+            setSelection(text.length)
+        }
+        val box = FrameLayout(this).apply { setPadding(d(20), d(8), d(20), 0); addView(input) }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+            .setTitle(title).setView(box)
+            .setPositiveButton("Salvar") { _, _ -> input.text.toString().trim().take(40).takeIf { it.isNotEmpty() }?.let(ok) }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    /** cria uma playlist (e já põe a música nela, se veio uma) */
+    private fun newPlaylist(song: Library.Song?) = askName("Nova playlist", "") { name ->
+        if (!Library.create(name)) { toast("Já tem uma playlist chamada $name") }
+        if (song != null) Library.add(name, song)
+        toast(if (song != null) "Salva em $name" else "Playlist $name criada")
+        libraryKey = ""; renderLibrary()
+    }
+
+    private fun playlistOptions(name: String) {
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+            .setTitle(name)
+            .setItems(arrayOf("✏️ Mudar o nome", "🗑️ Apagar a playlist")) { _, i ->
+                if (i == 0) askName("Mudar o nome", name) { n ->
+                    if (!Library.rename(name, n)) toast("Já tem uma playlist chamada $n")
+                    libraryKey = ""; renderLibrary()
+                } else AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                    .setMessage("Apagar a playlist $name? As músicas não somem do celular.")
+                    .setPositiveButton("Apagar") { _, _ -> Library.delete(name); libraryKey = ""; renderLibrary() }
+                    .setNegativeButton("Cancelar", null).show()
+            }
+            .show()
+    }
+
+    /** abre uma playlist (ou as Mais tocadas, se [name] for null) */
+    private fun showPlaylist(name: String?) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(16), d(4), d(16), d(8)) }
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        box.addView(actions, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = d(10) })
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(ScrollView(this).apply { addView(rows) },
+            LinearLayout.LayoutParams(MATCH_PARENT, (resources.displayMetrics.heightPixels * 0.55).toInt()))
+        var dlg: AlertDialog? = null
+        fun songs(): List<Library.Song> = if (name == null) Library.mostPlayed().map { it.song } else Library.playlist(name)?.songs ?: emptyList()
+        fun pill(label: String, main: Boolean, f: () -> Unit) = t(label, 14f, if (main) Color.WHITE else Neon.purple, true).apply {
+            gravity = Gravity.CENTER
+            background = if (main) Neon.cardBg(this@MainActivity, Neon.purple, 20) else Neon.cardBg(this@MainActivity, Neon.cardHi, 20, Neon.stroke, 1)
+            setPadding(d(10), d(10), d(10), d(10))
+            setOnClickListener { f() }
+        }
+        fun go(shuffle: Boolean, append: Boolean) {
+            val l = songs()
+            if (l.isEmpty()) { toast("A playlist está vazia"); return }
+            Library.play(l, shuffle, append)
+            toast(when { append -> "${l.size} músicas na fila"; shuffle -> "Tocando misturado"; else -> "Tocando ${name ?: "as mais tocadas"}" })
+            dlg?.dismiss()
+            if (!append && !Party.on) selectTab(2)
+        }
+        actions.addView(pill("▶ Tocar", true) { go(false, false) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        actions.addView(pill("🔀 Misturar", false) { go(true, false) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = d(6) })
+        actions.addView(pill("+ Fila", false) { go(false, true) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = d(6) })
+
+        fun render() {
+            rows.removeAllViews()
+            if (name == null) {
+                val top = Library.mostPlayed()
+                if (top.isEmpty()) rows.addView(t("Ainda não tocou nada. Conforme as músicas forem tocando, as que mais tocarem aparecem aqui.", 14f, Neon.soft))
+                top.forEachIndexed { i, pl ->
+                    val row = miniRow("${i + 1}. ${pl.song.title}", "tocou ${pl.times}x" + if (pl.song.kind == "youtube") " · YouTube" else " · do celular",
+                        R.drawable.ic_play, { Hub.playItem(pl.song.toItem()); dlg?.dismiss(); selectTab(2) },
+                        { Library.forgetPlayed(pl.song); render(); libraryKey = "" })
+                    (row as LinearLayout).addView(t("+ Lista", 13f, Neon.purple, true).apply {
+                        setPadding(d(8), d(8), d(6), d(8)); setOnClickListener { pickPlaylist(pl.song) }
+                    }, 1.coerceAtMost(row.childCount).let { row.childCount - 1 })
+                    rows.addView(row)
+                }
+            } else {
+                val l = songs()
+                if (l.isEmpty()) rows.addView(t("Playlist vazia. Pra pôr música: segura o dedo numa música da busca do DJ ou da fila, ou toque em \"♡ Salvar a que está tocando\" no Início.", 14f, Neon.soft))
+                l.forEachIndexed { i, sg ->
+                    rows.addView(miniRow("${i + 1}. ${sg.title}", if (sg.kind == "youtube") "YouTube" else "Do celular", R.drawable.ic_play,
+                        { Hub.playItem(sg.toItem()); dlg?.dismiss(); selectTab(2) },
+                        { Library.removeAt(name, i); render(); libraryKey = "" }))
+                }
+            }
+        }
+        render()
+        dlg = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+            .setTitle(if (name == null) "🔥 Mais tocadas" else "🎵 $name")
+            .setView(box)
+            .setPositiveButton("Fechar", null)
+            .apply { if (name != null) setNeutralButton("Opções") { _, _ -> playlistOptions(name) } }
+            .setOnDismissListener { renderLibrary() }
+            .show()
     }
 
     private var recentsKey = ""
@@ -1654,7 +1807,9 @@ class MainActivity : Activity() {
                     results.removeAllViews()
                     if (list.isEmpty()) { reply("Não achei essa. Tenta falar o nome do cantor junto!"); return@runOnUiThread }
                     reply("Achei essas! Toca na que você quer.")
-                    list.forEach { f -> results.addView(resultRow(f) { pick(f) }) }
+                    list.forEach { f -> results.addView(resultRow(f) { pick(f) }.apply {
+                        setOnLongClickListener { Library.Song.from(MusicAi.toItem(f))?.let { s -> pickPlaylist(s) }; true }
+                    }) }
                 }
             }.start()
         }

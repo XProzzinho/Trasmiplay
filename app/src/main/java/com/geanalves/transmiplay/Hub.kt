@@ -699,6 +699,7 @@ object Hub {
         fadeStarted = false
         active.fadeSession = if (loadingFade) sid else -1
         if (!item.proxy || recents().none { it.url == item.url }) remember(item)
+        try { Library.count(item) } catch (_: Exception) {}
         sendAll(loadMsg(item).apply { if (loadingFade) put("fade", FADE_MS) })
         sendAll(stateMsg())
         notifyUi()
