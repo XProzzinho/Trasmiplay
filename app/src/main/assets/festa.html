@@ -183,7 +183,10 @@
       $('app').style.display = j.on ? '' : 'none';
       $('off').style.display = j.on ? 'none' : '';
       if (!j.on) return;
-      $('sub').textContent = 'Tocando nas TVs de ' + j.host + ' •';
+      $('sub').textContent = (j.solo ? 'Tocando na TV ' : 'Tocando nas TVs de ') + j.host + ' •';
+      // festa só com a TV (sem o celular): sem mandar arquivo e sem modo dono
+      document.querySelector('.file').style.display = j.solo ? 'none' : '';
+      $('donoLink').style.display = j.solo ? 'none' : '';
       $('grp').hidden = false;
       $('grpName').textContent = 'Grupo ' + (j.group ? j.group.charAt(0).toUpperCase() + j.group.slice(1) : '');
       $('now').textContent = j.now ? j.now.title : 'Nada ainda: ponha a primeira!';
